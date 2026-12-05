@@ -1,0 +1,4 @@
+logging:
+  level:
+    org.flywaydb: INFO
+    com.datasync: DEBUG
