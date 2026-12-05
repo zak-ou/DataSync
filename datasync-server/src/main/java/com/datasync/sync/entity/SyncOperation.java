@@ -1,0 +1,89 @@
+package com.datasync.sync.entity;
+
+import com.datasync.collection.entity.SyncCollection;
+import com.datasync.device.entity.Device;
+import com.datasync.sync.enums.OperationStatus;
+import com.datasync.sync.enums.OperationType;
+import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Entity
+@Table(name = "sync_operations")
+public class SyncOperation {
+
+    @Id
+    @Column(name = "id", nullable = false, updatable = false)
+    private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "device_id", nullable = false)
+    private Device device;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "collection_id", nullable = false)
+    private SyncCollection collection;
+
+    @Column(name = "document_id", nullable = false)
+    private UUID documentId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "type", nullable = false, length = 16)
+    private OperationType type;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "payload", nullable = true, columnDefinition = "jsonb")
+    private JsonNode payload;
+
+    @Column(name = "base_version", nullable = true)
+    private Long baseVersion;
+
+    @Column(name = "result_version", nullable = true)
+    private Long resultVersion;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 16)
+    private OperationStatus status = OperationStatus.PENDING;
+
+    @Column(name = "error_code", nullable = true, length = 64)
+    private String errorCode;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "processed_at", nullable = true)
+    private Instant processedAt;
+
+    public SyncOperation(UUID id, Device device, SyncCollection collection, UUID documentId,
+            OperationType type, JsonNode payload, Long baseVersion) {
+        this.id = id;
+        this.device = device;
+        this.collection = collection;
+        this.documentId = documentId;
+        this.type = type;
+        this.payload = payload;
+        this.baseVersion = baseVersion;
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        createdAt = Instant.now();
+    }
+}
