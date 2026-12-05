@@ -15,6 +15,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -34,6 +35,7 @@ public class Document extends AuditableEntity {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "data", nullable = false, columnDefinition = "jsonb")
+    @Setter
     private JsonNode data;
 
     @Version
@@ -41,6 +43,7 @@ public class Document extends AuditableEntity {
     private Long version;
 
     @Column(name = "deleted", nullable = false)
+    @Setter
     private boolean deleted = false;
 
     public Document(UUID id, SyncCollection collection, JsonNode data) {
