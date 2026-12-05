@@ -2,6 +2,7 @@ package com.datasync.sync.entity;
 
 import com.datasync.collection.entity.SyncCollection;
 import com.datasync.device.entity.Device;
+import com.datasync.project.entity.Project;
 import com.datasync.sync.enums.OperationStatus;
 import com.datasync.sync.enums.OperationType;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -32,6 +33,10 @@ public class SyncOperation {
     @Id
     @Column(name = "id", nullable = false, updatable = false)
     private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "project_id", nullable = false)
+    private Project project;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "device_id", nullable = false)
@@ -75,6 +80,7 @@ public class SyncOperation {
             OperationType type, JsonNode payload, Long baseVersion) {
         this.id = id;
         this.device = device;
+        this.project = device.getProject();
         this.collection = collection;
         this.documentId = documentId;
         this.type = type;

@@ -11,6 +11,9 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
+    validate-on-migrate: true
+    clean-disabled: true
+    baseline-on-migrate: false
     locations: classpath:db/migration
 
 server:
