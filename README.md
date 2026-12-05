@@ -6,7 +6,7 @@ DataSync est une plateforme Offline First destinée aux applications qui doivent
 Application → SDK Flutter → SQLite + Outbox → moteur de synchronisation → API REST → serveur → PostgreSQL
 ```
 
-La phase 2 définit le modèle JPA. Pour vérifier ce modèle avant les migrations, exécuter `.\mvnw.cmd "-Dtest=DataModelTests" test` depuis le module (Bash : `bash mvnw -Dtest=DataModelTests test`). Le démarrage, le test de contexte et le packaging avec tous les tests nécessitent les tables prévues en phase 3. Le [rapport de validation](docs/reports/phase-02-data-modeling.md) détaille les résultats. Voir aussi la [roadmap](docs/roadmap.md) et le [contexte produit](docs/project-context.md).
+Flyway installe les sept tables au démarrage et Hibernate valide leur mapping. Les [instructions de validation](docs/database/schema-validation.md) couvrent les tests Java et SQL. Voir aussi la [roadmap](docs/roadmap.md) et le [contexte produit](docs/project-context.md).
 
 ## Organisation
 

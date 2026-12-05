@@ -40,7 +40,7 @@
 **Contexte.** Plusieurs projets peuvent utiliser les mêmes noms de collections et recevoir des UUID fournis par des clients.
 **Décision.** Une collection et un appareil appartiennent chacun à un projet. Un document hérite du projet de sa collection. Une opération doit relier un appareil et une collection du même projet. Dans le journal, le projet doit correspondre à celui de la collection.
 **Alternative.** Une simple vérification d’existence de chaque clé étrangère accepterait des liens entre projets.
-**Conséquence.** En phase 3, prévoir des clés composées cohérentes ou des contrôles SQL équivalents, y compris lors de changements de rattachement. Les services devront limiter les lectures et écritures au projet autorisé et vérifier la collection de chaque UUID reçu. L’identifiant d’appareil ne confère aucun droit. Les futures réponses HTTP utiliseront des représentations dédiées.
+**Conséquence.** V6 stocke le projet de l’appareil sur SyncOperation. Chaque association JPA écrit sa propre colonne. PostgreSQL contrôle les couples (device_id, project_id) et (collection_id, project_id), y compris lors des mises à jour. V7 applique le même contrôle à la collection du journal. Les services devront limiter les lectures et écritures au projet autorisé et vérifier la collection de chaque UUID reçu. L’identifiant d’appareil ne confère aucun droit. Les futures réponses HTTP utiliseront des représentations dédiées.
 
 ## ADR-007 · Curseur ordonné par projet
 

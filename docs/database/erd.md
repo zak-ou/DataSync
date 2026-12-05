@@ -1,6 +1,6 @@
-# Schéma relationnel conceptuel
+# Schéma relationnel PostgreSQL
 
-La phase 3 traduira ce modèle en migrations SQL. Les UUID document_id des opérations et du journal sont des références logiques.
+Les migrations V1 à V7 créent ce schéma. Les UUID document_id des opérations et du journal sont des références logiques.
 
 ```mermaid
 erDiagram
@@ -49,6 +49,7 @@ erDiagram
     }
     sync_operations {
         uuid id PK
+        uuid project_id FK
         uuid device_id FK
         uuid collection_id FK
         uuid document_id
@@ -77,10 +78,11 @@ erDiagram
     users ||--o{ devices : registeredBy
     projects ||--o{ collections : project
     collections ||--o{ documents : collection
+    projects ||--o{ sync_operations : project
     devices ||--o{ sync_operations : device
     collections ||--o{ sync_operations : collection
     projects ||--o{ change_log : project
     collections ||--o{ change_log : collection
 ```
 
-Les contraintes uniques composites portent sur `collections(project_id, name)` et `change_log(project_id, cursor)`. Le dictionnaire précise la nullabilité, les index envisagés et les contraintes inter-projets.
+Les clés étrangères composites de sync_operations associent device_id et collection_id au même project_id. Celle de change_log associe collection_id à project_id. Leurs cibles devices et collections possèdent une clé unique (id, project_id). Les autres contraintes uniques composites portent sur `collections(project_id, name)` et `change_log(project_id, cursor)`. Le dictionnaire précise la nullabilité, les index et les contraintes inter-projets.

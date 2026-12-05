@@ -43,6 +43,7 @@ class Document {
     boolean deleted
 }
 class SyncOperation {
+    Project project
     UUID id
     Device device
     SyncCollection collection
@@ -105,6 +106,7 @@ SyncCollection "0..*" --> "1" Project : project
 AuditableEntity <|-- SyncCollection
 Document "0..*" --> "1" SyncCollection : collection
 AuditableEntity <|-- Document
+SyncOperation "0..*" --> "1" Project : project
 SyncOperation "0..*" --> "1" Device : device
 SyncOperation "0..*" --> "1" SyncCollection : collection
 SyncOperation ..> OperationType : type
