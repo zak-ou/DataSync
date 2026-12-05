@@ -6,7 +6,7 @@ DataSync est une plateforme Offline First destinée aux applications qui doivent
 Application → SDK Flutter → SQLite + Outbox → moteur de synchronisation → API REST → serveur → PostgreSQL
 ```
 
-La phase 1 initialise le serveur. Le moteur de synchronisation, le SDK et le dashboard figurent dans la [roadmap](docs/roadmap.md). Voir aussi le [contexte produit](docs/project-context.md).
+La phase 2 définit le modèle JPA. Pour vérifier ce modèle avant les migrations, exécuter `.\mvnw.cmd "-Dtest=DataModelTests" test` depuis le module (Bash : `bash mvnw -Dtest=DataModelTests test`). Le démarrage, le test de contexte et le packaging avec tous les tests nécessitent les tables prévues en phase 3. Le [rapport de validation](docs/reports/phase-02-data-modeling.md) détaille les résultats. Voir aussi la [roadmap](docs/roadmap.md) et le [contexte produit](docs/project-context.md).
 
 ## Organisation
 

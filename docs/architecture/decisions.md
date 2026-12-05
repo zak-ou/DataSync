@@ -1,0 +1,50 @@
+# Décisions du modèle de données
+
+## ADR-001 · PostgreSQL JSONB
+
+**Contexte.** Les applications clientes décrivent leurs propres données.
+**Décision.** Utiliser Jackson `JsonNode` et le type JSON Hibernate pour les trois colonnes PostgreSQL JSONB du document, de l’opération et du journal.
+**Alternative.** Une table par type métier imposerait des migrations propres à chaque application. Du texte libre ferait perdre la validation syntaxique et les opérateurs JSON de PostgreSQL.
+**Conséquence.** Le serveur peut stocker plusieurs structures dans une collection. Les futurs services définiront la validation applicative.
+
+## ADR-002 · Identités UUID
+
+**Contexte.** Un appareil doit pouvoir créer un document et référencer une opération pendant une coupure réseau.
+**Décision.** Le client attribue un UUID global à chaque document et à chaque opération. Le serveur génère les UUID des cinq autres entités. Le champ documentId reste une référence logique dans les opérations et le journal.
+**Alternative.** Un identifiant attribué après envoi demanderait une réconciliation des références locales.
+**Conséquence.** CREATE peut précéder l’existence du document. La clé primaire de l’opération prépare la détection des répétitions. Une future couche de service devra vérifier le contenu d’une répétition et l’appartenance au projet.
+
+## ADR-003 · Version optimiste
+
+**Contexte.** Deux appareils peuvent modifier le même document depuis une même révision.
+**Décision.** Hibernate gère le Long annoté `@Version`. Le client transmettra la version de référence pour UPDATE et DELETE. La version initiale persistée attendue est 0, à confirmer en test de persistance.
+**Alternative.** Un verrou conservé pendant l’édition serait incompatible avec le travail hors ligne.
+**Conséquence.** Le futur service devra comparer la version de référence et gérer un éventuel échec de verrouillage à l’écriture. Le test unitaire couvre uniquement l’état avant persistance.
+
+## ADR-004 · Conservation des suppressions
+
+**Contexte.** Un appareil déconnecté peut encore détenir un document supprimé ailleurs.
+**Décision.** Le booléen deleted conserve la trace de suppression, ou tombstone. Le modèle permet de relire ces lignes sans filtre global.
+**Alternative.** Une suppression physique immédiate perdrait l’état nécessaire à la propagation.
+**Conséquence.** Les lectures métier devront exclure explicitement les tombstones. Toute purge future devra tenir compte des appareils en retard.
+
+## ADR-005 · Journal des changements
+
+**Contexte.** Une date updatedAt peut être partagée entre plusieurs mises à jour et représente uniquement la dernière modification.
+**Décision.** ChangeLog est un événement immuable avec UUID technique, version résultante et snapshot. Un curseur situe cet événement dans le flux du projet.
+**Alternative.** Un balayage des documents par horodatage ne conserve pas les états intermédiaires.
+**Conséquence.** La future écriture du journal et du document devra être atomique. Le snapshot est copié en entrée et en lecture pour préserver sa valeur en mémoire. La conservation du journal aura un coût de stockage.
+
+## ADR-006 · Isolation par projet
+
+**Contexte.** Plusieurs projets peuvent utiliser les mêmes noms de collections et recevoir des UUID fournis par des clients.
+**Décision.** Une collection et un appareil appartiennent chacun à un projet. Un document hérite du projet de sa collection. Une opération doit relier un appareil et une collection du même projet. Dans le journal, le projet doit correspondre à celui de la collection.
+**Alternative.** Une simple vérification d’existence de chaque clé étrangère accepterait des liens entre projets.
+**Conséquence.** En phase 3, prévoir des clés composées cohérentes ou des contrôles SQL équivalents, y compris lors de changements de rattachement. Les services devront limiter les lectures et écritures au projet autorisé et vérifier la collection de chaque UUID reçu. L’identifiant d’appareil ne confère aucun droit. Les futures réponses HTTP utiliseront des représentations dédiées.
+
+## ADR-007 · Curseur ordonné par projet
+
+**Contexte.** Une séquence peut fournir 101 puis 102 à deux transactions qui valident dans l’ordre inverse. Un lecteur ayant mémorisé 102 risque de manquer 101.
+**Décision.** Prévoir un compteur transactionnel par projet. Le futur écrivain verrouillera sa ligne, allouera le curseur et publiera le changement dans la même transaction que le document. Le verrou restera détenu jusqu’au commit ou au rollback. Une contrainte unique couvrira (project_id, cursor).
+**Alternative.** Une séquence globale ou un tri par date de création ne garantissent pas l’ordre de publication.
+**Conséquence.** Les publications d’un projet seront sérialisées, tandis que des projets distincts pourront progresser en parallèle. Le curseur suivra le flux entier du projet. La version optimiste suivra uniquement les révisions d’un document.
