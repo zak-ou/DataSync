@@ -1,6 +1,6 @@
 # Reproduire la validation PostgreSQL
 
-Depuis la racine, démarrer PostgreSQL avec `docker compose up -d --wait`. Charger les variables de `.env` selon le README et sélectionner Java 21. Les commandes PowerShell suivantes créent une base dédiée avec le propriétaire configuré, appliquent V1 à V7 via le test de contexte et exécutent les contrôles SQL. Lancer ce bloc dans un terminal réservé aux tests.
+Depuis la racine, démarrer PostgreSQL avec `docker compose up -d --wait`. Charger les variables de `.env` selon le README et sélectionner Java 21. Les commandes PowerShell suivantes créent une base dédiée avec le propriétaire configuré, appliquent V1 à V7 avec le JAR en mode sans serveur HTTP et exécutent les contrôles SQL. Lancer ce bloc dans un terminal réservé aux tests.
 
 ```powershell
 $testDb = 'datasync_schema_test_' + [guid]::NewGuid().ToString('N')
@@ -11,6 +11,8 @@ Push-Location datasync-server
 try {
     .\mvnw.cmd clean verify
     if ($LASTEXITCODE) { throw 'Échec Maven' }
+    java -jar target/datasync-server-0.1.0-SNAPSHOT.jar --spring.main.web-application-type=none
+    if ($LASTEXITCODE) { throw 'Échec des migrations' }
 } finally {
     Pop-Location
 }
@@ -29,4 +31,4 @@ FROM flyway_schema_history
 ORDER BY installed_rank;
 ```
 
-Hibernate vérifie les mappings au démarrage. Les transactions JPA concurrentes et la résolution de conflits seront traitées ultérieurement.
+Hibernate vérifie les mappings au démarrage. Les [tests de persistance](../testing/persistence-test-scenarios.md) couvrent les écritures concurrentes. La résolution métier des conflits relève d’une phase ultérieure.

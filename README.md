@@ -25,7 +25,7 @@ docker compose up -d --wait
 docker compose ps
 ```
 
-Compose lit automatiquement le fichier `.env`. Pour Spring Boot et les tests Maven, transmettre ces mêmes valeurs au processus. Utiliser une base locale dédiée au développement.
+Compose lit automatiquement le fichier `.env`. Pour démarrer le serveur de développement, transmettre ces mêmes valeurs au processus. Les tests Maven démarrent leur propre PostgreSQL 17 avec Docker. Voir le [guide Testcontainers](docs/testing/testcontainers-guide.md). Utiliser une base locale dédiée au développement.
 
 **PowerShell**, depuis la racine du dépôt
 
@@ -57,7 +57,7 @@ bash mvnw clean package
 bash mvnw spring-boot:run
 ```
 
-**IntelliJ IDEA** — importer `datasync-server/pom.xml`, sélectionner le JDK 21 puis créer une configuration Application pour `com.datasync.DataSyncApplication`. Dans *Environment variables*, saisir les six variables de `.env` et `SPRING_PROFILES_ACTIVE=dev`. Renseigner les mêmes variables pour les tests lancés depuis l’IDE.
+**IntelliJ IDEA** — importer `datasync-server/pom.xml`, sélectionner le JDK 21 puis créer une configuration Application pour `com.datasync.DataSyncApplication`. Dans *Environment variables*, saisir les six variables de `.env` et `SPRING_PROFILES_ACTIVE=dev`. Pour les tests lancés depuis l’IDE, sélectionner le JDK 21 et démarrer Docker.
 
 ## Vérification
 

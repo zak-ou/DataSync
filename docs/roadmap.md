@@ -1,11 +1,11 @@
 # Roadmap du backend
 
-Les phases 1 à 3 sont validées dans leur périmètre. La prochaine phase prévue concerne les repositories et les tests de persistance.
+Les phases 1 à 4 sont validées dans leur périmètre. La prochaine phase prévue concerne l’authentification et la sécurité.
 
 1. Initialisation du projet — validée avec PostgreSQL et Actuator.
 2. Modélisation des données et entités JPA — compilation et tests unitaires validés. Voir le [rapport](reports/phase-02-data-modeling.md).
 3. Migrations Flyway — schéma physique, contraintes SQL et démarrage validés. Voir le [rapport](reports/phase-03-database-migrations.md).
-4. Repositories et tests de persistance
+4. Repositories et tests de persistance — validés sur PostgreSQL avec Testcontainers. Voir le [rapport](reports/phase-04-persistence-layer.md).
 5. Authentification et sécurité
 6. Gestion des projets
 7. Gestion des appareils
