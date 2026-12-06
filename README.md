@@ -57,7 +57,13 @@ bash mvnw clean package
 bash mvnw spring-boot:run
 ```
 
-**IntelliJ IDEA** — importer `datasync-server/pom.xml`, sélectionner le JDK 21 puis créer une configuration Application pour `com.datasync.DataSyncApplication`. Dans *Environment variables*, saisir les six variables de `.env` et `SPRING_PROFILES_ACTIVE=dev`. Pour les tests lancés depuis l’IDE, sélectionner le JDK 21 et démarrer Docker.
+**IntelliJ IDEA** — importer `datasync-server/pom.xml`, sélectionner le JDK 21 puis créer une configuration Application pour `com.datasync.DataSyncApplication`. Dans *Environment variables*, saisir les variables de `.env` et `SPRING_PROFILES_ACTIVE=dev`. Pour les tests lancés depuis l’IDE, sélectionner le JDK 21 et démarrer Docker.
+
+## Authentification locale
+
+Générer une clé avec `openssl rand -base64 32` et définir `JWT_SECRET` dans le fichier local ou dans le processus Spring. Sous PowerShell, générer et injecter une clé dans la session avec `$env:JWT_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`. Toujours utiliser une clé aléatoire pour le démarrage. Les tests utilisent une clé de fixture.
+
+Avec le profil dev, l’interface est accessible à `/swagger-ui/index.html`. Le parcours d’inscription, de connexion et de profil est documenté dans l’[API d’authentification](docs/api/authentication-api.md).
 
 ## Vérification
 

@@ -48,3 +48,11 @@
 **Décision.** Prévoir un compteur transactionnel par projet. Le futur écrivain verrouillera sa ligne, allouera le curseur et publiera le changement dans la même transaction que le document. Le verrou restera détenu jusqu’au commit ou au rollback. Une contrainte unique couvrira (project_id, cursor).
 **Alternative.** Une séquence globale ou un tri par date de création ne garantissent pas l’ordre de publication.
 **Conséquence.** Les publications d’un projet seront sérialisées, tandis que des projets distincts pourront progresser en parallèle. Le curseur suivra le flux entier du projet. La version optimiste suivra uniquement les révisions d’un document.
+
+## ADR-008 · Authentification DataSync
+
+BCrypt avec salt et coût 12 protège les empreintes des mots de passe. Spring Security vérifie les identifiants via DaoAuthenticationProvider. La limite UTF-8 préserve la sémantique du mot de passe.
+
+Les jetons d’accès JWT signés permettent de vérifier chaque requête sans session partagée. OAuth2 Resource Server réalise la validation et la conversion des autorités avec les composants standards Spring Security. HS256 convient à ce monolithe qui émet et vérifie les jetons. Une architecture distribuée peut justifier une signature asymétrique et une rotation dédiée.
+
+La plateforme authentifie actuellement ses développeurs. Les appareils et utilisateurs d’applications clientes auront des identités et des politiques distinctes. Les JWT DataSync contiennent une audience dédiée à la plateforme et des rôles de plateforme.

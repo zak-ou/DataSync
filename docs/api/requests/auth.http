@@ -1,0 +1,30 @@
+@base = http://localhost:8080
+@email = platform-example@example.invalid
+@password = example-only passphrase
+
+### Register a fictional platform user
+POST {{base}}/api/v1/auth/register
+Content-Type: application/json
+
+{"name":"Example","email":"{{email}}","password":"{{password}}"}
+
+### Login and keep the token in the HTTP client
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email":"{{email}}","password":"{{password}}"}
+
+> {% client.global.set("datasyncAccessToken", response.body.accessToken); %}
+
+### Profile
+GET {{base}}/api/v1/auth/me
+Authorization: Bearer {{datasyncAccessToken}}
+
+### Wrong password
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email":"{{email}}","password":"incorrect example"}
+
+### Missing token
+GET {{base}}/api/v1/auth/me
