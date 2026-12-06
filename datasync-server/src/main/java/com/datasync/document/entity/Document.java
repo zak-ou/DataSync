@@ -30,7 +30,7 @@ public class Document extends AuditableEntity {
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "collection_id", nullable = false)
+    @JoinColumn(name = "collection_id", nullable = false, updatable = false)
     private SyncCollection collection;
 
     @JdbcTypeCode(SqlTypes.JSON)
