@@ -64,3 +64,9 @@ Une collection est une ligne PostgreSQL. Un modèle commun facilite l’intégri
 Le couple projet et nom est unique. Le nom technique reste stable pour permettre au SDK de retrouver la collection dans le projet autorisé. L’UUID interne identifie la ressource pendant toute sa durée de vie.
 
 Créer une table par collection multiplierait les opérations DDL, les objets à administrer et les chemins d’accès. Les noms restent des valeurs paramétrées. La validation des nouveaux noms se fait dans l’API et les données héritées conservent leurs noms.
+
+## ADR-010 · Lectures et mutations de documents
+
+Les deux routes publiques lisent les documents actifs dans le projet et la collection autorisés. Les mutations internes participent à une transaction appelante qui pourra aussi journaliser le résultat et les changements.
+
+Le client fournit l’UUID et le serveur utilise une insertion stricte. La clé primaire globale interdit de recréer un document, y compris après suppression logique. Le contrôle explicite de baseVersion précède le verrouillage optimiste Hibernate. Le contenu métier utilise un objet JSONB avec des plafonds configurables et un remplacement complet.

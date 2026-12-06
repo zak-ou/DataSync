@@ -71,6 +71,8 @@ Les propriétaires peuvent inscrire, lister, consulter et renommer les appareils
 
 Les propriétaires peuvent créer et consulter les collections de leurs projets. Voir le [contrat des collections](docs/api/collections-api.md).
 
+Les propriétaires peuvent consulter les documents actifs dans leurs collections. Le [contrat des documents](docs/api/documents-api.md) décrit les lectures et la préparation d’un jeu local.
+
 ## Vérification
 
 Dans un second terminal, exécuter `curl http://localhost:8080/actuator/health` (adapter le port si nécessaire). La réponse attendue est `{"status":"UP"}`. Le test de contexte interroge PostgreSQL via JDBC et vérifie l’absence de migrations Flyway en attente. Flyway peut créer sa table technique d’historique dès le premier démarrage. Hibernate valide le schéma.

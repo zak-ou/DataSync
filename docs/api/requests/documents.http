@@ -1,0 +1,77 @@
+@base = http://localhost:8080
+@email = platform-document@example.invalid
+@password = fictitious document passphrase
+@documentId = 550e8400-e29b-41d4-a716-446655440000
+
+### Register a fictional user
+POST {{base}}/api/v1/auth/register
+Content-Type: application/json
+
+{"name":"Example","email":"{{email}}","password":"{{password}}"}
+
+### Login
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email":"{{email}}","password":"{{password}}"}
+
+> {% client.global.set("documentToken", response.body.accessToken); %}
+
+### Create the source project
+POST {{base}}/api/v1/projects
+Authorization: Bearer {{documentToken}}
+Content-Type: application/json
+
+{"name":"Inventory"}
+
+> {% client.global.set("documentProject", response.body.id); %}
+
+### Create another project
+POST {{base}}/api/v1/projects
+Authorization: Bearer {{documentToken}}
+Content-Type: application/json
+
+{"name":"Other inventory"}
+
+> {% client.global.set("otherDocumentProject", response.body.id); %}
+
+### Create the source collection, then use the isolated SQL fixture in docs/api/documents-api.md
+POST {{base}}/api/v1/projects/{{documentProject}}/collections
+Authorization: Bearer {{documentToken}}
+Content-Type: application/json
+
+{"name":"products"}
+
+> {% client.global.set("documentCollection", response.body.id); %}
+
+### Create another collection
+POST {{base}}/api/v1/projects/{{documentProject}}/collections
+Authorization: Bearer {{documentToken}}
+Content-Type: application/json
+
+{"name":"orders"}
+
+> {% client.global.set("otherDocumentCollection", response.body.id); %}
+
+### List active documents
+GET {{base}}/api/v1/projects/{{documentProject}}/collections/{{documentCollection}}/documents?page=0&size=20
+Authorization: Bearer {{documentToken}}
+
+### Read the seeded document
+GET {{base}}/api/v1/projects/{{documentProject}}/collections/{{documentCollection}}/documents/{{documentId}}
+Authorization: Bearer {{documentToken}}
+
+### Missing document
+GET {{base}}/api/v1/projects/{{documentProject}}/collections/{{documentCollection}}/documents/00000000-0000-0000-0000-000000000002
+Authorization: Bearer {{documentToken}}
+
+### Missing JWT
+GET {{base}}/api/v1/projects/{{documentProject}}/collections/{{documentCollection}}/documents
+
+### Wrong project
+GET {{base}}/api/v1/projects/{{otherDocumentProject}}/collections/{{documentCollection}}/documents/{{documentId}}
+Authorization: Bearer {{documentToken}}
+
+### Wrong collection
+GET {{base}}/api/v1/projects/{{documentProject}}/collections/{{otherDocumentCollection}}/documents/{{documentId}}
+Authorization: Bearer {{documentToken}}
