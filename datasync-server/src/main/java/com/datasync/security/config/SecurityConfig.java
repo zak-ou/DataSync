@@ -55,7 +55,7 @@ public class SecurityConfig {
             @Value("${datasync.security.cors.allowed-origins:}") List<String> origins) throws Exception {
         var cors = new CorsConfiguration();
         cors.setAllowedOrigins(origins);
-        cors.setAllowedMethods(List.of("GET", "POST"));
+        cors.setAllowedMethods(List.of("GET", "POST", "PATCH"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
         cors.setAllowCredentials(false);
         var source = new UrlBasedCorsConfigurationSource();
@@ -76,7 +76,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> {
                     a.requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
                             .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
-                            .requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated();
+                            .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/projects",
+                                    "/api/v1/projects/{projectId}").authenticated()
+                            .requestMatchers(HttpMethod.POST, "/api/v1/projects").authenticated()
+                            .requestMatchers(HttpMethod.PATCH, "/api/v1/projects/{projectId}").authenticated();
                     if (environment.acceptsProfiles(Profiles.of("dev"))) {
                         a.requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs", "/v3/api-docs/**").permitAll();

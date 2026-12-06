@@ -34,12 +34,20 @@ public class Project extends AuditableEntity {
     private String description;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "owner_id", nullable = false)
+    @JoinColumn(name = "owner_id", nullable = false, updatable = false)
     private User owner;
 
     public Project(String name, String description, User owner) {
         this.name = name;
         this.description = description;
         this.owner = owner;
+    }
+
+    public void rename(String name) {
+        this.name = name;
+    }
+
+    public void changeDescription(String description) {
+        this.description = description;
     }
 }
