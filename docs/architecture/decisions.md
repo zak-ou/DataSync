@@ -56,3 +56,11 @@ BCrypt avec salt et coût 12 protège les empreintes des mots de passe. Spring S
 Les jetons d’accès JWT signés permettent de vérifier chaque requête sans session partagée. OAuth2 Resource Server réalise la validation et la conversion des autorités avec les composants standards Spring Security. HS256 convient à ce monolithe qui émet et vérifie les jetons. Une architecture distribuée peut justifier une signature asymétrique et une rotation dédiée.
 
 La plateforme authentifie actuellement ses développeurs. Les appareils et utilisateurs d’applications clientes auront des identités et des politiques distinctes. Les JWT DataSync contiennent une audience dédiée à la plateforme et des rôles de plateforme.
+
+## ADR-009 · Collections génériques et noms stables
+
+Une collection est une ligne PostgreSQL. Un modèle commun facilite l’intégrité relationnelle et l’atomicité entre les documents et leurs métadonnées. JSONB permet aux applications d’utiliser des structures différentes dans une même table.
+
+Le couple projet et nom est unique. Le nom technique reste stable pour permettre au SDK de retrouver la collection dans le projet autorisé. L’UUID interne identifie la ressource pendant toute sa durée de vie.
+
+Créer une table par collection multiplierait les opérations DDL, les objets à administrer et les chemins d’accès. Les noms restent des valeurs paramétrées. La validation des nouveaux noms se fait dans l’API et les données héritées conservent leurs noms.

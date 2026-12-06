@@ -1,0 +1,87 @@
+@base = http://localhost:8080
+@email = platform-collection@example.invalid
+@password = fictitious collection passphrase
+
+### Register a fictional user
+POST {{base}}/api/v1/auth/register
+Content-Type: application/json
+
+{"name":"Example","email":"{{email}}","password":"{{password}}"}
+
+### Login
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email":"{{email}}","password":"{{password}}"}
+
+> {% client.global.set("collectionToken", response.body.accessToken); %}
+
+### Create the project
+POST {{base}}/api/v1/projects
+Authorization: Bearer {{collectionToken}}
+Content-Type: application/json
+
+{"name":"Inventory"}
+
+> {% client.global.set("collectionProject", response.body.id); %}
+
+### Create another project
+POST {{base}}/api/v1/projects
+Authorization: Bearer {{collectionToken}}
+Content-Type: application/json
+
+{"name":"Another inventory"}
+
+> {% client.global.set("otherCollectionProject", response.body.id); %}
+
+### Create products
+POST {{base}}/api/v1/projects/{{collectionProject}}/collections
+Authorization: Bearer {{collectionToken}}
+Content-Type: application/json
+
+{"name":"products"}
+
+> {% client.global.set("productsId", response.body.id); %}
+
+### Create customers
+POST {{base}}/api/v1/projects/{{collectionProject}}/collections
+Authorization: Bearer {{collectionToken}}
+Content-Type: application/json
+
+{"name":"customers"}
+
+### Create orders
+POST {{base}}/api/v1/projects/{{collectionProject}}/collections
+Authorization: Bearer {{collectionToken}}
+Content-Type: application/json
+
+{"name":"orders"}
+
+### List
+GET {{base}}/api/v1/projects/{{collectionProject}}/collections?page=0&size=20
+Authorization: Bearer {{collectionToken}}
+
+### Read
+GET {{base}}/api/v1/projects/{{collectionProject}}/collections/{{productsId}}
+Authorization: Bearer {{collectionToken}}
+
+### Duplicate
+POST {{base}}/api/v1/projects/{{collectionProject}}/collections
+Authorization: Bearer {{collectionToken}}
+Content-Type: application/json
+
+{"name":"products"}
+
+### Invalid name
+POST {{base}}/api/v1/projects/{{collectionProject}}/collections
+Authorization: Bearer {{collectionToken}}
+Content-Type: application/json
+
+{"name":"Product Items"}
+
+### Unauthenticated
+GET {{base}}/api/v1/projects/{{collectionProject}}/collections
+
+### Wrong project
+GET {{base}}/api/v1/projects/{{otherCollectionProject}}/collections/{{productsId}}
+Authorization: Bearer {{collectionToken}}

@@ -1,6 +1,6 @@
 # Roadmap du backend
 
-Les phases 1 à 7 sont validées dans leur périmètre. La prochaine phase prévue concerne la gestion des collections.
+Les phases 1 à 8 sont validées dans leur périmètre. La prochaine phase prévue concerne la gestion des documents JSONB.
 
 1. Initialisation du projet — validée avec PostgreSQL et Actuator.
 2. Modélisation des données et entités JPA — compilation et tests unitaires validés. Voir le [rapport](reports/phase-02-data-modeling.md).
@@ -9,7 +9,7 @@ Les phases 1 à 7 sont validées dans leur périmètre. La prochaine phase prév
 5. Authentification et sécurité — validées sur PostgreSQL avec 38 tests et vérification HTTP. Voir le [rapport](reports/phase-05-authentication-security.md).
 6. Gestion des projets — validée avec 53 tests et des vérifications HTTP. Voir le [rapport](reports/phase-06-project-management.md).
 7. Gestion des appareils — validée avec 65 tests et des vérifications HTTP. Voir le [rapport](reports/phase-07-device-management.md).
-8. Gestion des collections
+8. Gestion des collections — validée avec 80 tests et des vérifications HTTP. Voir le [rapport](reports/phase-08-collection-management.md).
 9. Gestion des documents JSONB
 10. Push Synchronization
 11. Idempotency
