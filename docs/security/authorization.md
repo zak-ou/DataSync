@@ -1,6 +1,6 @@
 # Autorisation HTTP
 
-Les deux POST d’authentification et GET /actuator/health sont publics. GET /api/v1/auth/me exige un JWT. Swagger et OpenAPI sont accessibles avec le profil dev. Les autres routes sont refusées par défaut. Les rôles deviennent ROLE_USER et ROLE_ADMIN. La future autorisation sur les projets dépendra d’une politique explicite.
+Les deux POST d’authentification et GET /actuator/health sont publics. GET /api/v1/auth/me exige un JWT. Swagger et OpenAPI sont accessibles avec le profil dev. Les quatre routes de projets exigent aussi un JWT et appliquent leur [contrôle de propriété](project-authorization.md). Les autres routes sont refusées par défaut. Les rôles deviennent ROLE_USER et ROLE_ADMIN. La future autorisation sur les projets dépendra d’une politique explicite.
 
 ```mermaid
 flowchart LR
@@ -10,4 +10,4 @@ flowchart LR
     Policy --> Errors
 ```
 
-L’API utilise des en-têtes Bearer et des sessions stateless. CSRF est désactivé pour ce mode de transmission et doit être réévalué en cas de cookies d’authentification. CORS accepte les origines configurées dans CORS_ALLOWED_ORIGINS, GET et POST, et les en-têtes Authorization et Content-Type. Le partage avec credentials est désactivé. En développement, localhost:5173 est l’origine par défaut en l’absence de variable.
+L’API utilise des en-têtes Bearer et des sessions stateless. CSRF est désactivé pour ce mode de transmission et doit être réévalué en cas de cookies d’authentification. CORS accepte les origines configurées dans CORS_ALLOWED_ORIGINS, GET, POST et PATCH, et les en-têtes Authorization et Content-Type. Le partage avec credentials est désactivé. En développement, localhost:5173 est l’origine par défaut en l’absence de variable.

@@ -65,6 +65,8 @@ Générer une clé avec `openssl rand -base64 32` et définir `JWT_SECRET` dans 
 
 Avec le profil dev, l’interface est accessible à `/swagger-ui/index.html`. Le parcours d’inscription, de connexion et de profil est documenté dans l’[API d’authentification](docs/api/authentication-api.md).
 
+Après authentification, créer, lister, consulter et modifier ses projets via `/api/v1/projects`. Le [contrat des projets](docs/api/projects-api.md) décrit la pagination, PATCH et les exemples HTTP.
+
 ## Vérification
 
 Dans un second terminal, exécuter `curl http://localhost:8080/actuator/health` (adapter le port si nécessaire). La réponse attendue est `{"status":"UP"}`. Le test de contexte interroge PostgreSQL via JDBC et vérifie l’absence de migrations Flyway en attente. Flyway peut créer sa table technique d’historique dès le premier démarrage. Hibernate valide le schéma.
