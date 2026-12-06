@@ -79,7 +79,12 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/projects",
                                     "/api/v1/projects/{projectId}").authenticated()
                             .requestMatchers(HttpMethod.POST, "/api/v1/projects").authenticated()
-                            .requestMatchers(HttpMethod.PATCH, "/api/v1/projects/{projectId}").authenticated();
+                            .requestMatchers(HttpMethod.PATCH, "/api/v1/projects/{projectId}").authenticated()
+                            .requestMatchers(HttpMethod.GET, "/api/v1/projects/{projectId}/devices",
+                                    "/api/v1/projects/{projectId}/devices/{deviceId}").authenticated()
+                            .requestMatchers(HttpMethod.POST, "/api/v1/projects/{projectId}/devices").authenticated()
+                            .requestMatchers(HttpMethod.PATCH,
+                                    "/api/v1/projects/{projectId}/devices/{deviceId}").authenticated();
                     if (environment.acceptsProfiles(Profiles.of("dev"))) {
                         a.requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs", "/v3/api-docs/**").permitAll();

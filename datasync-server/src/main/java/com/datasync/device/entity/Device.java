@@ -20,10 +20,12 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
+@DynamicUpdate
 @Table(name = "devices")
 public class Device extends AuditableEntity {
 
@@ -36,15 +38,15 @@ public class Device extends AuditableEntity {
     private String name;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "platform", nullable = false, length = 16)
+    @Column(name = "platform", nullable = false, length = 16, updatable = false)
     private DevicePlatform platform;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "project_id", nullable = false)
+    @JoinColumn(name = "project_id", nullable = false, updatable = false)
     private Project project;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "registered_by_id", nullable = false)
+    @JoinColumn(name = "registered_by_id", nullable = false, updatable = false)
     private User registeredBy;
 
     @Column(name = "last_sync_at", nullable = true)
@@ -55,5 +57,9 @@ public class Device extends AuditableEntity {
         this.platform = platform;
         this.project = project;
         this.registeredBy = registeredBy;
+    }
+
+    public void rename(String name) {
+        this.name = name;
     }
 }
