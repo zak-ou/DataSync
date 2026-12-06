@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -49,14 +50,14 @@ class PushSynchronizationServiceTest {
         ObjectNode invalid = operation(UUID.randomUUID()).put("type", "RESTORE");
         ObjectNode last = operation(UUID.randomUUID());
         doThrow(new IllegalStateException("metadata unavailable")).when(recording).markExchange(eq(project), eq(device), any());
-        when(processor.process(eq(project), eq(device), any(PushOperationRequest.class))).thenAnswer(call -> {
+        when(processor.process(eq(project), eq(device), any(PushOperationRequest.class), any(BooleanSupplier.class))).thenAnswer(call -> {
             PushOperationRequest op = call.getArgument(2);
+            BooleanSupplier firstMutation = call.getArgument(3);
+            if (!firstMutation.getAsBoolean()) {
+                return PushOperationResult.rejected(op.operationId(), SyncErrorCode.REPEATED_DOCUMENT);
+            }
             return op.documentId().equals(document) ? PushOperationResult.applied(op.operationId(), 0)
                     : PushOperationResult.failed(op.operationId());
-        });
-        when(processor.rejectRepeatedDocument(eq(project), eq(device), any(PushOperationRequest.class))).thenAnswer(call -> {
-            PushOperationRequest op = call.getArgument(2);
-            return PushOperationResult.rejected(op.operationId(), SyncErrorCode.REPEATED_DOCUMENT);
         });
         var result = service.push(project, new PushRequest(device, List.of(first, repeated, invalid, last)));
         assertThat(result.totalOperations()).isEqualTo(4);

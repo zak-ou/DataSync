@@ -9,10 +9,13 @@ import com.datasync.document.service.DocumentMutationService;
 import com.datasync.sync.dto.PushOperationRequest;
 import com.datasync.sync.dto.PushOperationResult;
 import com.datasync.sync.enums.SyncErrorCode;
+import com.datasync.sync.idempotency.OperationFingerprintService;
 import com.datasync.sync.service.SyncOperationRecordingService.DuplicateOperation;
+import com.datasync.sync.service.SyncOperationRecordingService.ReservationTimeout;
 import jakarta.persistence.OptimisticLockException;
 import java.sql.SQLException;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.StaleStateException;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -30,20 +33,31 @@ import org.springframework.web.server.ResponseStatusException;
 public class SyncOperationProcessor {
     private final DocumentMutationService documents;
     private final SyncOperationRecordingService recording;
+    private final OperationFingerprintService fingerprints;
     private final TransactionTemplate transaction;
 
     public SyncOperationProcessor(DocumentMutationService documents, SyncOperationRecordingService recording,
-            PlatformTransactionManager transactions) {
+            PlatformTransactionManager transactions, OperationFingerprintService fingerprints) {
         this.documents = documents;
         this.recording = recording;
+        this.fingerprints = fingerprints;
         transaction = new TransactionTemplate(transactions);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    public PushOperationResult process(UUID projectId, UUID deviceId, PushOperationRequest operation) {
+    public PushOperationResult process(UUID projectId, UUID deviceId, PushOperationRequest operation,
+            BooleanSupplier firstMutationForDocument) {
+        String fingerprint = fingerprints.fingerprint(projectId, deviceId, operation);
         try {
             return transaction.execute(status -> {
-                var reservation = recording.reserve(projectId, deviceId, operation);
+                var reserved = recording.reserveOrReplay(projectId, deviceId, operation, fingerprint);
+                if (reserved.replay() != null) {
+                    return reserved.replay();
+                }
+                if (!firstMutationForDocument.getAsBoolean()) {
+                    return recording.recordUnapplied(projectId, operation, reserved.operation(),
+                            PushOperationResult.rejected(operation.operationId(), SyncErrorCode.REPEATED_DOCUMENT), false);
+                }
                 var document = switch (operation.type()) {
                     case CREATE -> documents.create(projectId, operation.collectionId(), operation.documentId(),
                             operation.data());
@@ -52,29 +66,43 @@ public class SyncOperationProcessor {
                     case DELETE -> documents.softDelete(projectId, operation.collectionId(), operation.documentId(),
                             operation.baseVersion());
                 };
-                recording.markApplied(reservation, document.getVersion());
+                recording.markApplied(reserved.operation(), document.getVersion());
                 return PushOperationResult.applied(operation.operationId(), document.getVersion());
             });
+        } catch (DuplicateOperation duplicate) {
+            return replayAfterCollision(projectId, deviceId, operation, fingerprint);
         } catch (RuntimeException failure) {
             PushOperationResult result = classify(operation.operationId(), failure);
             return switch (result.errorCode()) {
-                case DUPLICATE_OPERATION, COLLECTION_NOT_FOUND, INTERNAL_ERROR -> result;
-                default -> recordUnapplied(projectId, deviceId, operation, result,
+                case OPERATION_IN_PROGRESS, COLLECTION_NOT_FOUND, INTERNAL_ERROR -> result;
+                default -> recordUnapplied(projectId, deviceId, operation, fingerprint, result,
                         result.errorCode() == SyncErrorCode.VERSION_MISMATCH
                                 || result.errorCode() == SyncErrorCode.CONCURRENT_MODIFICATION);
             };
         }
     }
 
-    public PushOperationResult rejectRepeatedDocument(UUID projectId, UUID deviceId, PushOperationRequest operation) {
-        return recordUnapplied(projectId, deviceId, operation,
-                PushOperationResult.rejected(operation.operationId(), SyncErrorCode.REPEATED_DOCUMENT), false);
+    private PushOperationResult recordUnapplied(UUID projectId, UUID deviceId, PushOperationRequest operation,
+            String fingerprint, PushOperationResult result, boolean readVersion) {
+        try {
+            return transaction.execute(status -> {
+                var reserved = recording.reserveOrReplay(projectId, deviceId, operation, fingerprint);
+                if (reserved.replay() != null) {
+                    return reserved.replay();
+                }
+                return recording.recordUnapplied(projectId, operation, reserved.operation(), result, readVersion);
+            });
+        } catch (DuplicateOperation duplicate) {
+            return replayAfterCollision(projectId, deviceId, operation, fingerprint);
+        } catch (RuntimeException failure) {
+            return classify(operation.operationId(), failure);
+        }
     }
 
-    private PushOperationResult recordUnapplied(UUID projectId, UUID deviceId, PushOperationRequest operation,
-            PushOperationResult result, boolean readVersion) {
+    private PushOperationResult replayAfterCollision(UUID projectId, UUID deviceId, PushOperationRequest operation,
+            String fingerprint) {
         try {
-            return transaction.execute(status -> recording.recordUnapplied(projectId, deviceId, operation, result, readVersion));
+            return transaction.execute(status -> recording.replayAfterCollision(projectId, deviceId, operation, fingerprint));
         } catch (RuntimeException failure) {
             return classify(operation.operationId(), failure);
         }
@@ -84,8 +112,8 @@ public class SyncOperationProcessor {
         failIfUnavailable(failure);
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             switch (cause) {
-                case DuplicateOperation ignored -> {
-                    return PushOperationResult.rejected(id, SyncErrorCode.DUPLICATE_OPERATION);
+                case ReservationTimeout ignored -> {
+                    return PushOperationResult.inProgress(id);
                 }
                 case DocumentAlreadyExistsException ignored -> {
                     return PushOperationResult.conflict(id, SyncErrorCode.DOCUMENT_ALREADY_EXISTS);

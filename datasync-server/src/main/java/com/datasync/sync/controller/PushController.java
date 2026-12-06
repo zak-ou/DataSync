@@ -36,19 +36,32 @@ public class PushController {
             """;
     private static final String RESPONSE_EXAMPLE = """
             {"totalOperations":3,"appliedOperations":1,"conflictOperations":1,"rejectedOperations":1,"failedOperations":0,
+             "replayedOperations":1,
              "results":[
-               {"operationId":"20000000-0000-4000-8000-000000000001","status":"APPLIED","resultVersion":0,"retryable":false},
+               {"operationId":"20000000-0000-4000-8000-000000000001","status":"APPLIED","resultVersion":0,"retryable":false,"replayed":true},
                {"operationId":"20000000-0000-4000-8000-000000000002","status":"CONFLICT","currentVersion":4,
-                "errorCode":"VERSION_MISMATCH","retryable":false},
+                "errorCode":"VERSION_MISMATCH","retryable":false,"replayed":false},
                {"operationId":"20000000-0000-4000-8000-000000000003","status":"REJECTED",
-                "errorCode":"DUPLICATE_OPERATION","retryable":false}]}
+                "errorCode":"IDEMPOTENCY_KEY_REUSED","retryable":false,"replayed":false}]}
+            """;
+    private static final String FIRST_EXAMPLE = """
+            {"totalOperations":1,"appliedOperations":1,"conflictOperations":0,"rejectedOperations":0,
+             "failedOperations":0,"replayedOperations":0,"results":[
+               {"operationId":"20000000-0000-4000-8000-000000000001","status":"APPLIED","resultVersion":0,
+                "retryable":false,"replayed":false}]}
             """;
 
     private final PushRequestReader requests;
     private final PushSynchronizationService synchronization;
 
     @Operation(summary = "Push an ordered batch of document mutations",
-            description = "Each operation commits independently. Defaults: 50 operations and a 2 MiB request.",
+            description = "operationId is a client-generated UUID for one mutation. Each operation commits independently. "
+                    + "After a lost response or a retryable failure, resend the same operationId and content in the same scope. "
+                    + "A durable result returns its original status and versions with replayed=true. Use a new UUID for any "
+                    + "corrected operation. Changed content yields IDEMPOTENCY_KEY_REUSED. Legacy IDs remain reserved and "
+                    + "may yield LEGACY_OPERATION_RESULT_UNAVAILABLE. Results are retained while their audit rows exist. "
+                    + "OPERATION_IN_PROGRESS and INTERNAL_ERROR allow retrying the original operation. "
+                    + "Defaults: 50 operations and a 2 MiB request.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                             schema = @Schema(implementation = PushRequest.class),
@@ -56,7 +69,8 @@ public class PushController {
     @ApiResponse(responseCode = "200", description = "One ordered result per operation",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = PushResponse.class),
-                    examples = @ExampleObject(name = "Partial success", value = RESPONSE_EXAMPLE)))
+                    examples = {@ExampleObject(name = "First execution", value = FIRST_EXAMPLE),
+                            @ExampleObject(name = "Replay, conflict and key reuse", value = RESPONSE_EXAMPLE)}))
     @ApiResponse(responseCode = "400", description = "Malformed JSON or invalid batch envelope")
     @ApiResponse(responseCode = "401", description = "Missing or invalid platform identity")
     @ApiResponse(responseCode = "403", description = "Request denied")

@@ -44,13 +44,12 @@ public class PushSynchronizationService {
             long started = System.nanoTime();
             try {
                 var operation = validator.validate(entry);
-                var result = seenDocuments.add(operation.documentId())
-                        ? processor.process(projectId, device, operation)
-                        : processor.rejectRepeatedDocument(projectId, device, operation);
+                var result = processor.process(projectId, device, operation,
+                        () -> seenDocuments.add(operation.documentId()));
                 results.add(result);
-                log.debug("Push project={} device={} operation={} document={} type={} status={} error={} elapsedMs={}",
+                log.debug("Push project={} device={} operation={} document={} type={} status={} replayed={} error={} elapsedMs={}",
                         projectId, device, operation.operationId(), operation.documentId(), operation.type(),
-                        result.status(), result.errorCode(), (System.nanoTime() - started) / 1_000_000);
+                        result.status(), result.replayed(), result.errorCode(), (System.nanoTime() - started) / 1_000_000);
             } catch (InvalidOperation failure) {
                 results.add(PushOperationResult.rejected(failure.operationId(), failure.code()));
             }

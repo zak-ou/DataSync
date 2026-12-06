@@ -8,7 +8,8 @@ import java.util.UUID;
 
 @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
 public record PushOperationRequest(
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID operationId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Client-generated UUID. Retain it when retrying the same mutation.") UUID operationId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID collectionId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID documentId,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) OperationType type,

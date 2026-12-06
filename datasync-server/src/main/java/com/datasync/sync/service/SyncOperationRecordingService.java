@@ -1,6 +1,8 @@
 package com.datasync.sync.service;
 
+import com.datasync.collection.entity.SyncCollection;
 import com.datasync.collection.service.CollectionAccessService;
+import com.datasync.device.entity.Device;
 import com.datasync.device.repository.DeviceRepository;
 import com.datasync.document.repository.DocumentRepository;
 import com.datasync.project.service.ProjectAccessService;
@@ -8,7 +10,12 @@ import com.datasync.sync.dto.PushOperationRequest;
 import com.datasync.sync.dto.PushOperationResult;
 import com.datasync.sync.entity.SyncOperation;
 import com.datasync.sync.enums.OperationStatus;
+import com.datasync.sync.idempotency.IdempotencyProperties;
+import com.datasync.sync.idempotency.IdempotencyService;
+import com.datasync.sync.idempotency.OperationFingerprintService;
 import com.datasync.sync.repository.SyncOperationRepository;
+import jakarta.persistence.EntityManager;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +34,9 @@ public class SyncOperationRecordingService {
     private final DeviceRepository devices;
     private final SyncOperationRepository operations;
     private final DocumentRepository documents;
+    private final IdempotencyService idempotency;
+    private final IdempotencyProperties properties;
+    private final EntityManager entities;
 
     @Transactional(readOnly = true)
     public void authorizeBatch(UUID projectId, UUID deviceId) {
@@ -36,16 +46,20 @@ public class SyncOperationRecordingService {
         }
     }
 
-    SyncOperation reserve(UUID projectId, UUID deviceId, PushOperationRequest request) {
-        var collection = collections.requireOwnedCollection(projectId, request.collectionId());
-        var device = devices.findByIdAndProjectId(deviceId, projectId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Device not found"));
-        if (operations.existsById(request.operationId())) {
-            throw new DuplicateOperation();
+    Reservation reserveOrReplay(UUID projectId, UUID deviceId, PushOperationRequest request, String fingerprint) {
+        Scope scope = authorizeOperation(projectId, deviceId, request);
+        var stored = operations.findByIdAndProjectIdAndDeviceId(request.operationId(), projectId, deviceId);
+        if (stored.isPresent()) {
+            return new Reservation(null, idempotency.replay(request, fingerprint, stored.get()));
         }
+        String originalTimeout = (String) entities.createNativeQuery("show lock_timeout").getSingleResult();
+        setLockTimeout(properties.lockTimeoutMs() + "ms");
         try {
-            return operations.saveAndFlush(new SyncOperation(request.operationId(), device, collection,
-                    request.documentId(), request.type(), request.data(), request.baseVersion()));
+            var operation = operations.saveAndFlush(new SyncOperation(request.operationId(), scope.device(),
+                    scope.collection(), request.documentId(), request.type(), request.data(), request.baseVersion(),
+                    fingerprint, OperationFingerprintService.VERSION));
+            setLockTimeout(originalTimeout);
+            return new Reservation(operation, null);
         } catch (DataIntegrityViolationException ex) {
             for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
                 if (cause instanceof ConstraintViolationException violation
@@ -55,7 +69,34 @@ public class SyncOperationRecordingService {
                 }
             }
             throw ex;
+        } catch (RuntimeException ex) {
+            for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+                if (cause instanceof SQLException sql && "55P03".equals(sql.getSQLState())) {
+                    throw new ReservationTimeout();
+                }
+            }
+            throw ex;
         }
+    }
+
+    private void setLockTimeout(String timeout) {
+        entities.createNativeQuery("select set_config('lock_timeout', :timeout, true)")
+                .setParameter("timeout", timeout).getSingleResult();
+    }
+
+    PushOperationResult replayAfterCollision(UUID projectId, UUID deviceId, PushOperationRequest request,
+            String fingerprint) {
+        authorizeOperation(projectId, deviceId, request);
+        return operations.findByIdAndProjectIdAndDeviceId(request.operationId(), projectId, deviceId)
+                .map(stored -> idempotency.replay(request, fingerprint, stored))
+                .orElseGet(() -> idempotency.keyReused(request));
+    }
+
+    private Scope authorizeOperation(UUID projectId, UUID deviceId, PushOperationRequest request) {
+        var collection = collections.requireOwnedCollection(projectId, request.collectionId());
+        var device = devices.findByIdAndProjectId(deviceId, projectId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Device not found"));
+        return new Scope(device, collection);
     }
 
     void markApplied(SyncOperation operation, long version) {
@@ -63,16 +104,14 @@ public class SyncOperationRecordingService {
         operations.flush();
     }
 
-    PushOperationResult recordUnapplied(UUID projectId, UUID deviceId, PushOperationRequest request,
+    PushOperationResult recordUnapplied(UUID projectId, PushOperationRequest request, SyncOperation operation,
             PushOperationResult result, boolean readVersion) {
-        var operation = reserve(projectId, deviceId, request);
-        operation.complete(OperationStatus.valueOf(result.status().name()), null, result.errorCode().name(), Instant.now());
+        Long version = readVersion ? documents.findByIdAndCollection_IdAndCollection_Project_Id(
+                request.documentId(), request.collectionId(), projectId).map(document -> document.getVersion()).orElse(null)
+                : null;
+        operation.complete(OperationStatus.valueOf(result.status().name()), null, version,
+                result.errorCode().name(), Instant.now());
         operations.flush();
-        if (!readVersion) {
-            return result;
-        }
-        Long version = documents.findByIdAndCollection_IdAndCollection_Project_Id(
-                request.documentId(), request.collectionId(), projectId).map(document -> document.getVersion()).orElse(null);
         return result.withCurrentVersion(version);
     }
 
@@ -82,4 +121,8 @@ public class SyncOperationRecordingService {
     }
 
     static final class DuplicateOperation extends RuntimeException {}
+    static final class ReservationTimeout extends RuntimeException {}
+
+    record Reservation(SyncOperation operation, PushOperationResult replay) {}
+    private record Scope(Device device, SyncCollection collection) {}
 }

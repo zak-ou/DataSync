@@ -7,24 +7,29 @@ import java.util.UUID;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record PushOperationResult(UUID operationId, PushResultStatus status, Long resultVersion,
-        Long currentVersion, SyncErrorCode errorCode, boolean retryable) {
+        Long currentVersion, SyncErrorCode errorCode, boolean retryable, boolean replayed) {
     public static PushOperationResult applied(UUID id, long version) {
-        return new PushOperationResult(id, PushResultStatus.APPLIED, version, null, null, false);
+        return new PushOperationResult(id, PushResultStatus.APPLIED, version, null, null, false, false);
     }
 
     public static PushOperationResult rejected(UUID id, SyncErrorCode code) {
-        return new PushOperationResult(id, PushResultStatus.REJECTED, null, null, code, false);
+        return new PushOperationResult(id, PushResultStatus.REJECTED, null, null, code, false, false);
     }
 
     public static PushOperationResult conflict(UUID id, SyncErrorCode code) {
-        return new PushOperationResult(id, PushResultStatus.CONFLICT, null, null, code, false);
+        return new PushOperationResult(id, PushResultStatus.CONFLICT, null, null, code, false, false);
     }
 
     public static PushOperationResult failed(UUID id) {
-        return new PushOperationResult(id, PushResultStatus.FAILED, null, null, SyncErrorCode.INTERNAL_ERROR, true);
+        return new PushOperationResult(id, PushResultStatus.FAILED, null, null, SyncErrorCode.INTERNAL_ERROR, true, false);
+    }
+
+    public static PushOperationResult inProgress(UUID id) {
+        return new PushOperationResult(id, PushResultStatus.FAILED, null, null, SyncErrorCode.OPERATION_IN_PROGRESS,
+                true, false);
     }
 
     public PushOperationResult withCurrentVersion(Long version) {
-        return new PushOperationResult(operationId, status, resultVersion, version, errorCode, retryable);
+        return new PushOperationResult(operationId, status, resultVersion, version, errorCode, retryable, replayed);
     }
 }

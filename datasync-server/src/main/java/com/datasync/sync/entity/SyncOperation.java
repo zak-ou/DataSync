@@ -65,6 +65,15 @@ public class SyncOperation implements Persistable<UUID> {
     @Column(name = "result_version", nullable = true)
     private Long resultVersion;
 
+    @Column(name = "request_fingerprint", length = 64, updatable = false)
+    private String requestFingerprint;
+
+    @Column(name = "fingerprint_version", updatable = false)
+    private Integer fingerprintVersion;
+
+    @Column(name = "current_version")
+    private Long currentVersion;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 16)
     private OperationStatus status = OperationStatus.PENDING;
@@ -100,6 +109,18 @@ public class SyncOperation implements Persistable<UUID> {
         this.resultVersion = version;
         this.errorCode = error;
         this.processedAt = at;
+    }
+
+    public void complete(OperationStatus outcome, Long result, Long current, String error, Instant at) {
+        complete(outcome, result, error, at);
+        this.currentVersion = current;
+    }
+
+    public SyncOperation(UUID id, Device device, SyncCollection collection, UUID documentId,
+            OperationType type, JsonNode payload, Long baseVersion, String fingerprint, int fingerprintVersion) {
+        this(id, device, collection, documentId, type, payload, baseVersion);
+        this.requestFingerprint = fingerprint;
+        this.fingerprintVersion = fingerprintVersion;
     }
 
     @Override

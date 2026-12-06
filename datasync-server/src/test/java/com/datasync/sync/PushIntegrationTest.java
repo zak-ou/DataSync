@@ -122,7 +122,7 @@ class PushIntegrationTest {
     }
 
     @Test
-    void rejectsSequentialDuplicatesAndAdditionalMutationsForTheSameDocument() throws Exception {
+    void replaysSequentialDuplicatesAndRejectsAdditionalMutationsForTheSameDocument() throws Exception {
         Scope scope = scope(account());
         UUID doc = UUID.randomUUID();
         var create = operation(scope, doc, "CREATE", null, data(1));
@@ -130,15 +130,106 @@ class PushIntegrationTest {
         var response = push(scope, create, update);
         assertApplied(result(response, 0), 0);
         assertError(result(response, 1), "REJECTED", "REPEATED_DOCUMENT");
-        assertError(result(push(scope, create), 0), "REJECTED", "DUPLICATE_OPERATION");
+        var replay = result(push(scope, create), 0);
+        assertApplied(replay, 0);
+        assertThat(replay.path("replayed").asBoolean()).isTrue();
         Scope other = scope(account());
         var reuse = operation(other, UUID.randomUUID(), "CREATE", null, data(4));
         reuse.set("operationId", create.get("operationId"));
         JsonNode duplicated = result(push(other, reuse), 0);
-        assertError(duplicated, "REJECTED", "DUPLICATE_OPERATION");
+        assertError(duplicated, "REJECTED", "IDEMPOTENCY_KEY_REUSED");
         assertThat(duplicated.has("currentVersion")).isFalse();
         assertThat(documents.existsById(id(reuse, "documentId"))).isFalse();
         assertThat(documents.findById(doc).orElseThrow().getVersion()).isZero();
+    }
+
+    @Test
+    void replaysAllAppliedVersionsAfterTheDocumentHasBeenDeleted() throws Exception {
+        Scope scope = scope(account());
+        UUID doc = UUID.randomUUID();
+        var create = operation(scope, doc, "CREATE", null, data(1));
+        create.withObject("data").putObject("attributes").put("a", true).putNull("z");
+        var createAgain = create.deepCopy();
+        createAgain.set("data", json.readTree("{\"attributes\":{\"z\":null,\"a\":true},\"stock\":1.000}"));
+        var update = operation(scope, doc, "UPDATE", 0L, data(2));
+        var batch = push(scope, create, createAgain);
+        assertThat(batch.path("replayedOperations").asInt()).isOne();
+
+        var updateBatch = push(scope, createAgain, update);
+        assertThat(result(updateBatch, 0).path("replayed").asBoolean()).isTrue();
+        assertApplied(result(updateBatch, 1), 1);
+        var delete = operation(scope, doc, "DELETE", 1L, null);
+        assertApplied(result(push(scope, delete), 0), 2);
+
+        var replay = push(scope, createAgain, update, delete);
+        assertThat(replay.path("replayedOperations").asInt()).isEqualTo(3);
+        for (int version = 0; version < 3; version++) {
+            assertApplied(result(replay, version), version);
+        }
+        assertThat(documents.findById(doc).orElseThrow().getVersion()).isEqualTo(2);
+        assertThat(storedOperation(create).getRequestFingerprint()).matches("[0-9a-f]{64}");
+        assertThat(storedOperation(create).getFingerprintVersion()).isOne();
+    }
+
+    @Test
+    void replaysHistoricalConflictAndRejectionAfterDocumentChanges() throws Exception {
+        Scope scope = scope(account());
+        UUID doc = UUID.randomUUID();
+        var rejected = operation(scope, doc, "DELETE", 0L, null);
+        assertError(result(push(scope, rejected), 0), "REJECTED", "DOCUMENT_NOT_FOUND");
+        var create = operation(scope, doc, "CREATE", null, data(1));
+        assertApplied(result(push(scope, create), 0), 0);
+        var conflict = operation(scope, doc, "UPDATE", 8L, data(2));
+        assertThat(result(push(scope, conflict), 0).path("currentVersion").longValue()).isZero();
+        assertApplied(result(push(scope, operation(scope, doc, "UPDATE", 0L, data(3))), 0), 1);
+
+        var replay = push(scope, rejected, conflict);
+        assertThat(replay.path("replayedOperations").intValue()).isEqualTo(2);
+        assertError(result(replay, 0), "REJECTED", "DOCUMENT_NOT_FOUND");
+        assertError(result(replay, 1), "CONFLICT", "VERSION_MISMATCH");
+        assertThat(result(replay, 1).get("currentVersion").longValue()).isZero();
+    }
+
+    @Test
+    void rejectsReuseAcrossDevicesAndCollectionsAndChecksOwnershipAgain() throws Exception {
+        Scope scope = scope(account());
+        String path = "/api/v1/projects/" + scope.project();
+        UUID device = id(apiPost(path + "/devices", scope.token(),
+                Map.of("name", "Backup", "platform", "ANDROID"), 201), "id");
+        UUID collection = id(apiPost(path + "/collections", scope.token(), Map.of("name", "backup"), 201), "id");
+        var original = operation(scope, UUID.randomUUID(), "CREATE", null, data(1));
+        assertApplied(result(push(scope, original), 0), 0);
+
+        Scope otherDevice = new Scope(scope.token(), scope.project(), device, scope.collection());
+        assertError(result(push(otherDevice, original), 0), "REJECTED", "IDEMPOTENCY_KEY_REUSED");
+        assertError(result(push(scope, original.deepCopy().put("collectionId", collection.toString())), 0),
+                "REJECTED", "IDEMPOTENCY_KEY_REUSED");
+        jdbc.update("update projects set owner_id = ? where id = ?",
+                UUID.fromString(decoder.decode(account()).getSubject()), scope.project());
+        send(scope, body(scope, original)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void legacyAndPendingRowsRemainReservedWithoutReexecuting() throws Exception {
+        Scope scope = scope(account());
+        UUID doc = UUID.randomUUID();
+        var legacy = operation(scope, doc, "CREATE", null, data(1));
+        var pending = operation(scope, doc, "CREATE", null, data(2));
+        for (var entry : List.of(legacy, pending)) {
+            jdbc.update("""
+                    insert into sync_operations
+                        (id, project_id, device_id, collection_id, document_id, type, payload, status, created_at)
+                    values (?, ?, ?, ?, ?, 'CREATE', cast(? as jsonb), 'PENDING', now())
+                    """, id(entry, "operationId"), scope.project(), scope.device(), scope.collection(), doc,
+                    entry.get("data").toString());
+        }
+        jdbc.update("update sync_operations set status = 'APPLIED', processed_at = now(), result_version = 0 where id = ?",
+                id(legacy, "operationId"));
+        var replay = push(scope, legacy, pending);
+        assertError(result(replay, 0), "REJECTED", "LEGACY_OPERATION_RESULT_UNAVAILABLE");
+        assertError(result(replay, 1), "FAILED", "OPERATION_IN_PROGRESS");
+        assertThat(result(replay, 1).path("retryable").asBoolean()).isTrue();
+        assertThat(documents.existsById(doc)).isFalse();
     }
 
     @Test
@@ -147,11 +238,47 @@ class PushIntegrationTest {
         var create = operation(scope, UUID.randomUUID(), "CREATE", null, data(1));
         List<JsonNode> results = blockedPair("LOCK TABLE sync_operations IN SHARE MODE",
                 "insert into sync_operations%", () -> result(push(scope, create), 0), () -> result(push(scope, create), 0));
-        assertThat(results.stream().map(result -> result.path("status").asText()))
-                .containsExactlyInAnyOrder("APPLIED", "REJECTED");
-        assertThat(results.stream().filter(result -> result.has("errorCode"))
-                .map(result -> result.path("errorCode").asText())).containsExactly("DUPLICATE_OPERATION");
+        results.forEach(result -> assertApplied(result, 0));
+        assertThat(results.stream().map(result -> result.path("replayed").asBoolean()))
+                .containsExactlyInAnyOrder(true, false);
         assertThat(documents.findById(id(create, "documentId")).orElseThrow().getVersion()).isZero();
+    }
+
+    @Test
+    void competingFingerprintsCannotMutateTwice() throws Exception {
+        Scope scope = scope(account());
+        UUID doc = seed(scope, 0);
+        var first = operation(scope, doc, "UPDATE", 0L, data(1));
+        var second = first.deepCopy();
+        second.set("data", data(2));
+        List<JsonNode> results = blockedPair("LOCK TABLE sync_operations IN SHARE MODE",
+                "insert into sync_operations%", () -> result(push(scope, first), 0), () -> result(push(scope, second), 0));
+        boolean firstWon = results.getFirst().path("status").asText().equals("APPLIED");
+        assertApplied(results.get(firstWon ? 0 : 1), 1);
+        assertError(results.get(firstWon ? 1 : 0), "REJECTED", "IDEMPOTENCY_KEY_REUSED");
+        var stored = documents.findById(doc).orElseThrow();
+        assertThat(stored.getVersion()).isOne();
+        assertThat(stored.getData()).isEqualTo(data(firstWon ? 1 : 2));
+        assertError(result(push(scope, firstWon ? second : first), 0), "REJECTED", "IDEMPOTENCY_KEY_REUSED");
+    }
+
+    @Test
+    void reservationTimeoutAllowsSameOperationToBeRetried() throws Exception {
+        Scope scope = scope(account());
+        var create = operation(scope, UUID.randomUUID(), "CREATE", null, data(1));
+        try (var gate = source.getConnection(); var statement = gate.createStatement()) {
+            gate.setAutoCommit(false);
+            statement.execute("LOCK TABLE sync_operations IN SHARE MODE");
+            try {
+                var result = result(push(scope, create), 0);
+                assertError(result, "FAILED", "OPERATION_IN_PROGRESS");
+                assertThat(result.path("retryable").asBoolean()).isTrue();
+            } finally {
+                gate.rollback();
+            }
+        }
+        assertThat(operations.existsById(id(create, "operationId"))).isFalse();
+        assertApplied(result(push(scope, create), 0), 0);
     }
 
     @Test
@@ -179,14 +306,16 @@ class PushIntegrationTest {
         var first = operation(scope, UUID.randomUUID(), "CREATE", null, data(1));
         var broken = operation(scope, UUID.randomUUID(), "CREATE", null, data(2));
         var last = operation(scope, UUID.randomUUID(), "CREATE", null, data(3));
+        var conflict = operation(scope, seed(scope, 4), "UPDATE", 8L, data(5));
         jdbc.execute("alter table sync_operations add constraint test_push_fail_completion check (id <> '"
                 + id(broken, "operationId") + "' or status <> 'APPLIED')");
         try {
-            var response = push(scope, first, broken, last);
+            var response = push(scope, first, broken, conflict, last);
             assertApplied(result(response, 0), 0);
             assertError(result(response, 1), "FAILED", "INTERNAL_ERROR");
             assertThat(result(response, 1).path("retryable").asBoolean()).isTrue();
-            assertApplied(result(response, 2), 0);
+            assertError(result(response, 2), "CONFLICT", "VERSION_MISMATCH");
+            assertApplied(result(response, 3), 0);
             assertThat(operations.existsById(id(broken, "operationId"))).isFalse();
             assertThat(documents.existsById(id(broken, "documentId"))).isFalse();
             assertThat(documents.existsById(id(first, "documentId"))).isTrue();
@@ -194,6 +323,12 @@ class PushIntegrationTest {
         } finally {
             jdbc.execute("alter table sync_operations drop constraint test_push_fail_completion");
         }
+        var retried = push(scope, first, broken, conflict, last);
+        assertThat(retried.path("replayedOperations").asInt()).isEqualTo(3);
+        assertApplied(result(retried, 1), 0);
+        assertThat(result(retried, 1).path("replayed").asBoolean()).isFalse();
+        assertError(result(retried, 2), "CONFLICT", "VERSION_MISMATCH");
+        assertThat(result(retried, 2).path("replayed").asBoolean()).isTrue();
     }
 
     @Test
@@ -242,6 +377,8 @@ class PushIntegrationTest {
     void enforcesEnvelopeBodyDocumentAndParserLimits() throws Exception {
         Scope scope = scope(account());
         send(scope, "{").andExpect(status().isBadRequest());
+        send(scope, "{\"deviceId\":\"" + scope.device() + "\",\"operations\":[{\"data\":{\"x\":1,\"x\":2}}]}")
+                .andExpect(status().isBadRequest());
         send(scope, body(scope)).andExpect(status().isBadRequest());
         send(scope, body(scope, data(1), data(2), data(3), data(4), data(5))).andExpect(status().isBadRequest());
         send(scope, " ".repeat(400001)).andExpect(status().isPayloadTooLarge());

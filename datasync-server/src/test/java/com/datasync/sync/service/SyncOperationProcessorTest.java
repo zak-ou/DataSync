@@ -5,6 +5,7 @@ import com.datasync.sync.dto.PushOperationRequest;
 import com.datasync.sync.enums.OperationType;
 import com.datasync.sync.enums.PushResultStatus;
 import com.datasync.sync.enums.SyncErrorCode;
+import com.datasync.sync.idempotency.OperationFingerprintService;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -20,12 +21,13 @@ class SyncOperationProcessorTest {
     private final DocumentMutationService documents = mock(DocumentMutationService.class);
     private final SyncOperationRecordingService recording = mock(SyncOperationRecordingService.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
-    private final SyncOperationProcessor processor = new SyncOperationProcessor(documents, recording, transactions);
+    private final OperationFingerprintService fingerprints = mock(OperationFingerprintService.class);
+    private final SyncOperationProcessor processor = new SyncOperationProcessor(documents, recording, transactions, fingerprints);
 
     @Test
     void stopsTheBatchOnAStorageConnectionFailure() {
         when(transactions.getTransaction(any())).thenThrow(new CannotCreateTransactionException("DB unavailable"));
-        assertThatThrownBy(() -> processor.process(UUID.randomUUID(), UUID.randomUUID(), operation()))
+        assertThatThrownBy(() -> processor.process(UUID.randomUUID(), UUID.randomUUID(), operation(), () -> true))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
         verifyNoInteractions(documents, recording);
@@ -35,8 +37,8 @@ class SyncOperationProcessorTest {
     void rollsBackUnexpectedFailureAndReturnsRetryableFailure() {
         var transaction = new SimpleTransactionStatus();
         when(transactions.getTransaction(any())).thenReturn(transaction);
-        when(recording.reserve(any(), any(), any())).thenThrow(new IllegalStateException("Recording failed"));
-        var result = processor.process(UUID.randomUUID(), UUID.randomUUID(), operation());
+        when(recording.reserveOrReplay(any(), any(), any(), any())).thenThrow(new IllegalStateException("Recording failed"));
+        var result = processor.process(UUID.randomUUID(), UUID.randomUUID(), operation(), () -> true);
         assertThat(result.status()).isEqualTo(PushResultStatus.FAILED);
         assertThat(result.errorCode()).isEqualTo(SyncErrorCode.INTERNAL_ERROR);
         assertThat(result.retryable()).isTrue();
