@@ -2,3 +2,14 @@ logging:
   level:
     org.flywaydb: INFO
     com.datasync: DEBUG
+
+datasync:
+  security:
+    cors:
+      allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
