@@ -1,6 +1,6 @@
 # Autorisation HTTP
 
-Les deux POST d’authentification et GET /actuator/health sont publics. GET /api/v1/auth/me exige un JWT. Swagger et OpenAPI sont accessibles avec le profil dev. Les quatre routes de projets exigent aussi un JWT et appliquent leur [contrôle de propriété](project-authorization.md). Les autres routes sont refusées par défaut. Les rôles deviennent ROLE_USER et ROLE_ADMIN. La future autorisation sur les projets dépendra d’une politique explicite.
+Les deux POST d’authentification et GET /actuator/health sont publics. GET /api/v1/auth/me exige un JWT. Swagger et OpenAPI sont accessibles avec le profil dev. Les quatre routes de projets exigent aussi un JWT et appliquent leur [contrôle de propriété](project-authorization.md). Les quatre routes d’appareils exigent aussi un JWT et le [contrôle projet et appareil](device-authorization.md). Les autres routes sont refusées par défaut. Les rôles deviennent ROLE_USER et ROLE_ADMIN. La future autorisation sur les projets dépendra d’une politique explicite.
 
 ```mermaid
 flowchart LR

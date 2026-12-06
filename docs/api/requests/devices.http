@@ -1,0 +1,73 @@
+@base = http://localhost:8080
+@email = platform-device@example.invalid
+@password = fictitious device passphrase
+
+### Register a fictional platform user
+POST {{base}}/api/v1/auth/register
+Content-Type: application/json
+
+{"name":"Example","email":"{{email}}","password":"{{password}}"}
+
+### Login
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email":"{{email}}","password":"{{password}}"}
+
+> {% client.global.set("deviceToken", response.body.accessToken); %}
+
+### Create the project
+POST {{base}}/api/v1/projects
+Authorization: Bearer {{deviceToken}}
+Content-Type: application/json
+
+{"name":"Warehouse"}
+
+> {% client.global.set("deviceProject", response.body.id); %}
+
+### Create a second project
+POST {{base}}/api/v1/projects
+Authorization: Bearer {{deviceToken}}
+Content-Type: application/json
+
+{"name":"Other warehouse"}
+
+> {% client.global.set("otherDeviceProject", response.body.id); %}
+
+### Register Android
+POST {{base}}/api/v1/projects/{{deviceProject}}/devices
+Authorization: Bearer {{deviceToken}}
+Content-Type: application/json
+
+{"name":"Warehouse Tablet","platform":"ANDROID"}
+
+> {% client.global.set("registeredDevice", response.body.id); %}
+
+### Register iOS
+POST {{base}}/api/v1/projects/{{deviceProject}}/devices
+Authorization: Bearer {{deviceToken}}
+Content-Type: application/json
+
+{"name":"Supervisor iPhone","platform":"IOS"}
+
+### List
+GET {{base}}/api/v1/projects/{{deviceProject}}/devices?page=0&size=20
+Authorization: Bearer {{deviceToken}}
+
+### Read
+GET {{base}}/api/v1/projects/{{deviceProject}}/devices/{{registeredDevice}}
+Authorization: Bearer {{deviceToken}}
+
+### Rename
+PATCH {{base}}/api/v1/projects/{{deviceProject}}/devices/{{registeredDevice}}
+Authorization: Bearer {{deviceToken}}
+Content-Type: application/json
+
+{"name":"Warehouse Tablet — Sector A"}
+
+### Unauthenticated
+GET {{base}}/api/v1/projects/{{deviceProject}}/devices
+
+### Wrong project
+GET {{base}}/api/v1/projects/{{otherDeviceProject}}/devices/{{registeredDevice}}
+Authorization: Bearer {{deviceToken}}
