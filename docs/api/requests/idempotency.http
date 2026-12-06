@@ -1,0 +1,155 @@
+@baseUrl = http://localhost:8080
+@email = demo@example.invalid
+@password = replace-with-local-demo-password
+@accessToken = {{login.response.body.$.accessToken}}
+@projectId = 10000000-0000-4000-8000-000000000001
+@deviceId = 20000000-0000-4000-8000-000000000001
+@collectionId = 30000000-0000-4000-8000-000000000001
+@documentId = 40000000-0000-4000-8000-000000000001
+@otherProjectId = 10000000-0000-4000-8000-000000000002
+@otherDeviceId = 20000000-0000-4000-8000-000000000002
+@otherCollectionId = 30000000-0000-4000-8000-000000000002
+
+### Authentification avec un compte de démonstration
+# Remplacer les UUID du projet, de l'appareil et de la collection par ceux du compte avant le Push.
+# Utiliser un document et des UUID d'opération neufs pour repartir de zéro.
+# name: login
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email":"{{email}}","password":"{{password}}"}
+
+### CREATE · APPLIED version 0
+POST {{baseUrl}}/api/v1/projects/{{projectId}}/sync/push
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "deviceId": "{{deviceId}}",
+  "operations": [
+    {"operationId":"b1000000-0000-4000-8000-000000000001","collectionId":"{{collectionId}}","documentId":"{{documentId}}","type":"CREATE","data":{"stock":8}}
+  ]
+}
+
+### Replay CREATE · version 0 et replayed true
+POST {{baseUrl}}/api/v1/projects/{{projectId}}/sync/push
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "deviceId": "{{deviceId}}",
+  "operations": [
+    {"operationId":"b1000000-0000-4000-8000-000000000001","collectionId":"{{collectionId}}","documentId":"{{documentId}}","type":"CREATE","data":{"stock":8}}
+  ]
+}
+
+### UPDATE · APPLIED version 1
+POST {{baseUrl}}/api/v1/projects/{{projectId}}/sync/push
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "deviceId": "{{deviceId}}",
+  "operations": [
+    {"operationId":"b1000000-0000-4000-8000-000000000002","collectionId":"{{collectionId}}","documentId":"{{documentId}}","type":"UPDATE","baseVersion":0,"data":{"stock":9}}
+  ]
+}
+
+### Replay UPDATE · version 1 et replayed true
+POST {{baseUrl}}/api/v1/projects/{{projectId}}/sync/push
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "deviceId": "{{deviceId}}",
+  "operations": [
+    {"operationId":"b1000000-0000-4000-8000-000000000002","collectionId":"{{collectionId}}","documentId":"{{documentId}}","type":"UPDATE","baseVersion":0,"data":{"stock":9}}
+  ]
+}
+
+### UPDATE avec baseVersion 0 · CONFLICT et currentVersion 1
+POST {{baseUrl}}/api/v1/projects/{{projectId}}/sync/push
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "deviceId": "{{deviceId}}",
+  "operations": [
+    {"operationId":"b1000000-0000-4000-8000-000000000003","collectionId":"{{collectionId}}","documentId":"{{documentId}}","type":"UPDATE","baseVersion":0,"data":{"stock":10}}
+  ]
+}
+
+### DELETE · APPLIED version 2
+POST {{baseUrl}}/api/v1/projects/{{projectId}}/sync/push
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "deviceId": "{{deviceId}}",
+  "operations": [
+    {"operationId":"b1000000-0000-4000-8000-000000000004","collectionId":"{{collectionId}}","documentId":"{{documentId}}","type":"DELETE","baseVersion":1}
+  ]
+}
+
+### Replay DELETE · version 2 et replayed true
+POST {{baseUrl}}/api/v1/projects/{{projectId}}/sync/push
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "deviceId": "{{deviceId}}",
+  "operations": [
+    {"operationId":"b1000000-0000-4000-8000-000000000004","collectionId":"{{collectionId}}","documentId":"{{documentId}}","type":"DELETE","baseVersion":1}
+  ]
+}
+
+### Replay du conflit après DELETE · currentVersion toujours 1
+POST {{baseUrl}}/api/v1/projects/{{projectId}}/sync/push
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "deviceId": "{{deviceId}}",
+  "operations": [
+    {"operationId":"b1000000-0000-4000-8000-000000000003","collectionId":"{{collectionId}}","documentId":"{{documentId}}","type":"UPDATE","baseVersion":0,"data":{"stock":10}}
+  ]
+}
+
+### Réutilisation du CREATE avec un autre contenu · IDEMPOTENCY_KEY_REUSED
+POST {{baseUrl}}/api/v1/projects/{{projectId}}/sync/push
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "deviceId": "{{deviceId}}",
+  "operations": [
+    {"operationId":"b1000000-0000-4000-8000-000000000001","collectionId":"{{collectionId}}","documentId":"{{documentId}}","type":"CREATE","data":{"stock":99}}
+  ]
+}
+
+### Replay du batch · replayedOperations vaut 4
+POST {{baseUrl}}/api/v1/projects/{{projectId}}/sync/push
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "deviceId": "{{deviceId}}",
+  "operations": [
+    {"operationId":"b1000000-0000-4000-8000-000000000001","collectionId":"{{collectionId}}","documentId":"{{documentId}}","type":"CREATE","data":{"stock":8}},
+    {"operationId":"b1000000-0000-4000-8000-000000000002","collectionId":"{{collectionId}}","documentId":"{{documentId}}","type":"UPDATE","baseVersion":0,"data":{"stock":9}},
+    {"operationId":"b1000000-0000-4000-8000-000000000003","collectionId":"{{collectionId}}","documentId":"{{documentId}}","type":"UPDATE","baseVersion":0,"data":{"stock":10}},
+    {"operationId":"b1000000-0000-4000-8000-000000000004","collectionId":"{{collectionId}}","documentId":"{{documentId}}","type":"DELETE","baseVersion":1}
+  ]
+}
+
+### Réutilisation dans un autre projet du même compte · IDEMPOTENCY_KEY_REUSED
+POST {{baseUrl}}/api/v1/projects/{{otherProjectId}}/sync/push
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "deviceId": "{{otherDeviceId}}",
+  "operations": [
+    {"operationId":"b1000000-0000-4000-8000-000000000001","collectionId":"{{otherCollectionId}}","documentId":"{{documentId}}","type":"CREATE","data":{"stock":8}}
+  ]
+}

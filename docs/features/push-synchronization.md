@@ -4,6 +4,6 @@ Un propriétaire authentifié peut envoyer un lot depuis un appareil enregistré
 
 La validation de l’enveloppe précède les mutations. Une fois le lot accepté, une erreur locale produit un résultat individuel. Des opérations déjà validées restent persistées si une indisponibilité globale interrompt le lot.
 
-Réserver cette première version aux environnements de développement contrôlés. Le rejeu complet des réponses et la publication du journal arrivent dans les phases suivantes.
+Le serveur restitue les résultats définitifs pour les opérations identiques renvoyées dans leur périmètre autorisé. Réserver cette version aux environnements de développement contrôlés jusqu’à la publication transactionnelle du journal. [Idempotence](idempotency.md).
 
 Voir le [contrat HTTP](../api/push-sync-api.md) et les [limitations transactionnelles](../architecture/sync-transaction-strategy.md).

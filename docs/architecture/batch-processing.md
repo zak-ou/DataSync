@@ -11,7 +11,7 @@ Le lecteur borne la lecture à la limite du corps plus un octet avant de désér
 
 Le plafond d’octets s’applique au lot entier, indépendamment du nombre d’opérations. Configurer les propriétés dans application.yml ou passer `--datasync.sync.max-batch-size` et `--datasync.sync.max-request-bytes` au lancement.
 
-La première entrée valide d’un lot pour un UUID de document occupe sa place, même si sa mutation échoue. Les suivantes reçoivent REPEATED_DOCUMENT, sous réserve de leurs propres contrôles d’accès et de réservation. Une entrée invalide ne réserve aucune place. Le client regroupera ses modifications compatibles ou attendra une version confirmée.
+La première nouvelle opération réservée dans le lot pour un document occupe sa place, même si sa mutation échoue. Un rejeu est évalué avant cette règle et ne consomme aucune place. Une nouvelle opération visant un document déjà occupé reçoit REPEATED_DOCUMENT, sous réserve de ses contrôles d’accès et de réservation. Le client regroupera ses modifications compatibles ou attendra une version confirmée.
 
 ```mermaid
 flowchart LR

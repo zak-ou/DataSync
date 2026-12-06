@@ -77,4 +77,10 @@ Chaque opération validée réserve son UUID avant de muter le document. Sa rés
 
 La clé primaire arbitre la concurrence de réservation. Le verrouillage optimiste arbitre les modifications documentaires. Un rejet ou conflit métier représentable est enregistré après rollback dans une transaction séparée. Les erreurs techniques gardent un résultat distinct.
 
-Les deux plafonds indépendants bornent le corps et le nombre d’opérations. Les documents réutilisent leurs limites de taille et profondeur. La phase 11 complétera la politique de rejeu et la phase 12 intégrera le journal.
+Les deux plafonds indépendants bornent le corps et le nombre d’opérations. Les documents réutilisent leurs limites de taille et profondeur. La phase 12 intégrera le journal.
+
+## ADR-012 · Rejeu des résultats Push avec empreinte persistée
+
+L'UUID d'opération garde une portée globale. SHA-256 couvre le contexte et les champs métier à partir d'une représentation JSON canonique versionnée. La transaction qui valide la mutation conserve l'empreinte et le résultat dans PostgreSQL.
+
+Le format de résultat utilise des colonnes explicites, notamment current_version pour les conflits de version. Les opérations antérieures à V8 conservent leur réservation et restent identifiables par l'absence d'empreinte. Une nouvelle lecture est autorisée dans le même périmètre et restitue seulement un résultat compatible avec l'empreinte stockée.

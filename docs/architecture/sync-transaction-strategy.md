@@ -28,8 +28,8 @@ sequenceDiagram
     B->>DB: ROLLBACK puis relire et tracer le conflit
 ```
 
-La clé primaire de SyncOperation garantit la réservation même après un contrôle d’existence concurrent. Un doublon a une réponse générique et laisse intact le résultat initial. Les versions de conflit sont lues après rollback, avec un nouveau contrôle de périmètre.
+La clé primaire de SyncOperation arbitre la réservation après un contrôle d’existence concurrent. Un doublon autorisé avec la même empreinte restitue le résultat initial. Les versions de conflit sont lues après rollback, avec un nouveau contrôle de périmètre, puis conservées dans l’audit.
 
 L’audit couvre les opérations validées dont les références autorisées et les champs peuvent être stockés fidèlement. Les entrées invalides avant réservation, les collections inaccessibles et les échecs techniques n’ont pas d’audit définitif. Un échec de la tentative d’audit locale produit FAILED.
 
-La phase 11 traitera la comparaison des rejouements et la restitution des accusés. La phase 12 réunira document, résultat et ChangeLog dans la même transaction. Avant Pull, prévoir une initialisation du journal qui couvre les documents déjà présents ou repartir d’une base de démonstration isolée.
+La phase 12 réunira document, résultat et ChangeLog dans la même transaction. Avant Pull, prévoir une initialisation du journal qui couvre les documents déjà présents ou repartir d’une base de démonstration isolée.

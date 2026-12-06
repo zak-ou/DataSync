@@ -25,7 +25,9 @@ Envoyer `POST /api/v1/projects/{projectId}/sync/push` en JSON avec le Bearer JWT
 
 Les trois UUID de l’opération sont obligatoires. Les types sont sensibles à la casse. Les propriétés inconnues de l’enveloppe donnent 400. Une entrée mal formée ou une propriété inconnue dans une opération donne un rejet individuel. Si l’UUID d’opération est illisible, la position permet d’associer le résultat. Des clés JSON dupliquées et plusieurs valeurs racines rendent la requête invalide.
 
-HTTP 200 fournit totalOperations, appliedOperations, conflictOperations, rejectedOperations, failedOperations et results. APPLIED contient resultVersion. Un conflit de version peut inclure currentVersion après relecture autorisée. FAILED contient INTERNAL_ERROR et retryable=true. Les conflits et rejets demandent une décision du client.
+HTTP 200 fournit totalOperations, appliedOperations, conflictOperations, rejectedOperations, failedOperations, replayedOperations et results. APPLIED contient resultVersion. Un conflit de version peut inclure currentVersion, enregistré lors du premier traitement. FAILED indique une erreur technique temporaire avec retryable=true. Les conflits et rejets demandent une décision du client.
+
+Renvoyer le même operationId et le même contenu dans le projet, l’appareil et la collection d’origine restitue le résultat définitif enregistré avec replayed=true. Les propriétés d’objet réordonnées et les nombres équivalents conservent leur empreinte. replayedOperations est un sous-ensemble des compteurs métier. Un lot peut contenir deux occurrences identiques et la seconde restitue le résultat de la première lorsque celle-ci est définitive.
 
 | Code | Signification |
 |---|---|
@@ -38,10 +40,12 @@ HTTP 200 fournit totalOperations, appliedOperations, conflictOperations, rejecte
 | DOCUMENT_DELETED | Tombstone ciblé par une mutation |
 | VERSION_MISMATCH | Version client obsolète |
 | CONCURRENT_MODIFICATION | Verrouillage optimiste |
-| DUPLICATE_OPERATION | UUID d’opération déjà utilisé |
-| REPEATED_DOCUMENT | Document déjà ciblé par une entrée valide du lot |
+| IDEMPOTENCY_KEY_REUSED | UUID déjà réservé à un autre contenu ou périmètre |
+| LEGACY_OPERATION_RESULT_UNAVAILABLE | UUID historique réservé, résultat exact indisponible |
+| OPERATION_IN_PROGRESS | Réservation en attente ou ligne PENDING historique, réessayable |
+| REPEATED_DOCUMENT | Document déjà ciblé par une nouvelle opération du lot |
 | INTERNAL_ERROR | Échec technique local |
 
-Les erreurs globales utilisent ProblemDetail. Les statuts sont 400 pour le JSON ou l’enveloppe, 401 pour l’identité, 403 pour une route refusée, 404 pour le projet ou l’appareil, 413 pour le corps, 500 pour une défaillance globale et 503 pour le stockage indisponible. Un 503 peut suivre des commits déjà effectués. Le doublon renvoie le code générique sans rejouer le résultat original.
+Les erreurs globales utilisent ProblemDetail. Les statuts sont 400 pour le JSON ou l’enveloppe, 401 pour l’identité, 403 pour une route refusée, 404 pour le projet ou l’appareil, 413 pour le corps, 500 pour une défaillance globale et 503 pour le stockage indisponible. Un 503 peut suivre des commits déjà effectués. Renvoyer les opérations dont le résultat est incertain avec leurs identifiants et contenus d’origine.
 
-Les exemples Swagger et le [fichier HTTP](requests/push-sync.http) montrent les variantes.
+Swagger et les exemples HTTP montrent les variantes. [Push](requests/push-sync.http) et [idempotence](requests/idempotency.http).
