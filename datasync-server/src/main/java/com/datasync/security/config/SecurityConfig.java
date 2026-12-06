@@ -87,7 +87,8 @@ public class SecurityConfig {
                                     "/api/v1/projects/{projectId}/devices/{deviceId}").authenticated()
                             .requestMatchers(HttpMethod.GET, "/api/v1/projects/{projectId}/collections",
                                     "/api/v1/projects/{projectId}/collections/{collectionId}").authenticated()
-                            .requestMatchers(HttpMethod.POST, "/api/v1/projects/{projectId}/collections").authenticated()
+                            .requestMatchers(HttpMethod.POST, "/api/v1/projects/{projectId}/collections",
+                                    "/api/v1/projects/{projectId}/sync/push").authenticated()
                             .requestMatchers(HttpMethod.GET,
                                     "/api/v1/projects/{projectId}/collections/{collectionId}/documents",
                                     "/api/v1/projects/{projectId}/collections/{collectionId}/documents/{documentId}")

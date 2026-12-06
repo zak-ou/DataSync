@@ -1,0 +1,72 @@
+package com.datasync.sync.controller;
+
+import com.datasync.sync.dto.PushRequest;
+import com.datasync.sync.dto.PushResponse;
+import com.datasync.sync.service.PushSynchronizationService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequiredArgsConstructor
+@SecurityRequirement(name = "bearerAuth")
+public class PushController {
+    private static final String REQUEST_EXAMPLE = """
+            {"deviceId":"10000000-0000-4000-8000-000000000001","operations":[
+              {"operationId":"20000000-0000-4000-8000-000000000001",
+               "collectionId":"30000000-0000-4000-8000-000000000001",
+               "documentId":"40000000-0000-4000-8000-000000000001","type":"CREATE","data":{"stock":8}},
+              {"operationId":"20000000-0000-4000-8000-000000000002",
+               "collectionId":"30000000-0000-4000-8000-000000000001",
+               "documentId":"40000000-0000-4000-8000-000000000002","type":"UPDATE","baseVersion":3,"data":{"stock":7}},
+              {"operationId":"20000000-0000-4000-8000-000000000003",
+               "collectionId":"30000000-0000-4000-8000-000000000001",
+               "documentId":"40000000-0000-4000-8000-000000000003","type":"DELETE","baseVersion":1}
+            ]}
+            """;
+    private static final String RESPONSE_EXAMPLE = """
+            {"totalOperations":3,"appliedOperations":1,"conflictOperations":1,"rejectedOperations":1,"failedOperations":0,
+             "results":[
+               {"operationId":"20000000-0000-4000-8000-000000000001","status":"APPLIED","resultVersion":0,"retryable":false},
+               {"operationId":"20000000-0000-4000-8000-000000000002","status":"CONFLICT","currentVersion":4,
+                "errorCode":"VERSION_MISMATCH","retryable":false},
+               {"operationId":"20000000-0000-4000-8000-000000000003","status":"REJECTED",
+                "errorCode":"DUPLICATE_OPERATION","retryable":false}]}
+            """;
+
+    private final PushRequestReader requests;
+    private final PushSynchronizationService synchronization;
+
+    @Operation(summary = "Push an ordered batch of document mutations",
+            description = "Each operation commits independently. Defaults: 50 operations and a 2 MiB request.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = PushRequest.class),
+                            examples = @ExampleObject(name = "Mixed batch", value = REQUEST_EXAMPLE))))
+    @ApiResponse(responseCode = "200", description = "One ordered result per operation",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = PushResponse.class),
+                    examples = @ExampleObject(name = "Partial success", value = RESPONSE_EXAMPLE)))
+    @ApiResponse(responseCode = "400", description = "Malformed JSON or invalid batch envelope")
+    @ApiResponse(responseCode = "401", description = "Missing or invalid platform identity")
+    @ApiResponse(responseCode = "403", description = "Request denied")
+    @ApiResponse(responseCode = "404", description = "Project or device absent or inaccessible")
+    @ApiResponse(responseCode = "413", description = "Body exceeds the configured byte limit")
+    @ApiResponse(responseCode = "500", description = "Unexpected batch failure")
+    @ApiResponse(responseCode = "503", description = "Storage temporarily unavailable")
+    @PostMapping(path = "/api/v1/projects/{projectId}/sync/push", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public PushResponse push(@PathVariable UUID projectId, HttpServletRequest request) {
+        return synchronization.push(projectId, requests.read(request));
+    }
+}

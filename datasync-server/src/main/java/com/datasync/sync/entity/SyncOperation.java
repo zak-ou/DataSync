@@ -95,6 +95,13 @@ public class SyncOperation implements Persistable<UUID> {
         createdAt = Instant.now();
     }
 
+    public void complete(OperationStatus outcome, Long version, String error, Instant at) {
+        this.status = outcome;
+        this.resultVersion = version;
+        this.errorCode = error;
+        this.processedAt = at;
+    }
+
     @Override
     @Transient
     public boolean isNew() {
