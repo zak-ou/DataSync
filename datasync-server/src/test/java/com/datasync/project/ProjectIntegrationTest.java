@@ -111,7 +111,7 @@ class ProjectIntegrationTest {
         }
         request(get(route), owner, null).andExpect(jsonPath("$.name").value("Private"));
         request(delete(route), owner, null).andExpect(status().isForbidden());
-        request(get(route + "/devices"), owner, null).andExpect(status().isForbidden());
+        request(get(route + "/collections"), owner, null).andExpect(status().isForbidden());
     }
 
     @Test
