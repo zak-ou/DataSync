@@ -13,6 +13,6 @@ flowchart LR
     Project -. opérations authentifiées et autorisées .-> Sync[Futur moteur Push et Pull]
 ```
 
-lastSyncAt représentera la dernière synchronisation réussie. Cette date ne mesure ni la présence en ligne ni la dernière activité observée. Le curseur suivra la position dans le journal. updatedAt représente la modification des métadonnées.
+lastSyncAt représente la date serveur du dernier échange Push traité, même lorsque le lot contient des rejets. Le curseur suivra la position dans le journal. updatedAt représente la modification des métadonnées de l’appareil.
 
 Le futur moteur vérifiera les credentials du client, son droit d’utiliser l’appareil, la concordance projet/appareil/collection, la validité de l’opération, l’idempotence et la version du document.

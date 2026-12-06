@@ -1,6 +1,6 @@
 # Roadmap du backend
 
-Les phases 1 à 9 sont validées dans leur périmètre. La prochaine phase prévue concerne Push Synchronization.
+Les phases 1 à 10 sont validées dans leur périmètre. La prochaine phase prévue concerne Idempotency.
 
 1. Initialisation du projet — validée avec PostgreSQL et Actuator.
 2. Modélisation des données et entités JPA — compilation et tests unitaires validés. Voir le [rapport](reports/phase-02-data-modeling.md).
@@ -11,7 +11,7 @@ Les phases 1 à 9 sont validées dans leur périmètre. La prochaine phase prév
 7. Gestion des appareils — validée avec 65 tests et des vérifications HTTP. Voir le [rapport](reports/phase-07-device-management.md).
 8. Gestion des collections — validée avec 80 tests et des vérifications HTTP. Voir le [rapport](reports/phase-08-collection-management.md).
 9. Gestion des documents JSONB — validée avec 103 tests et des vérifications HTTP. Voir le [rapport](reports/phase-09-document-management.md).
-10. Push Synchronization
+10. Push Synchronization — validée avec 123 tests et des vérifications HTTP. Voir le [rapport](reports/phase-10-push-synchronization.md).
 11. Idempotency
 12. ChangeLog
 13. Pull Synchronization

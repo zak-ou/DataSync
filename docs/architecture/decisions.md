@@ -70,3 +70,11 @@ Créer une table par collection multiplierait les opérations DDL, les objets à
 Les deux routes publiques lisent les documents actifs dans le projet et la collection autorisés. Les mutations internes participent à une transaction appelante qui pourra aussi journaliser le résultat et les changements.
 
 Le client fournit l’UUID et le serveur utilise une insertion stricte. La clé primaire globale interdit de recréer un document, y compris après suppression logique. Le contrôle explicite de baseVersion précède le verrouillage optimiste Hibernate. Le contenu métier utilise un objet JSONB avec des plafonds configurables et un remplacement complet.
+
+## ADR-011 · Transactions indépendantes pour Push
+
+Chaque opération validée réserve son UUID avant de muter le document. Sa réservation, sa mutation et sa finalisation utilisent une transaction unique. Le lot reste ordonné et permet des réussites partielles.
+
+La clé primaire arbitre la concurrence de réservation. Le verrouillage optimiste arbitre les modifications documentaires. Un rejet ou conflit métier représentable est enregistré après rollback dans une transaction séparée. Les erreurs techniques gardent un résultat distinct.
+
+Les deux plafonds indépendants bornent le corps et le nombre d’opérations. Les documents réutilisent leurs limites de taille et profondeur. La phase 11 complétera la politique de rejeu et la phase 12 intégrera le journal.

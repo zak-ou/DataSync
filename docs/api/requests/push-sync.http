@@ -1,0 +1,105 @@
+@base = http://localhost:8080
+@email = platform-push@example.invalid
+@password = fictitious push passphrase
+@doc = 550e8400-e29b-41d4-a716-446655440000
+@create = 550e8400-e29b-41d4-a716-446655440001
+
+### Register a fictional user
+POST {{base}}/api/v1/auth/register
+Content-Type: application/json
+
+{"name":"Example","email":"{{email}}","password":"{{password}}"}
+
+### Login
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email":"{{email}}","password":"{{password}}"}
+
+> {% client.global.set("pushToken", response.body.accessToken); %}
+
+### Create project
+POST {{base}}/api/v1/projects
+Authorization: Bearer {{pushToken}}
+Content-Type: application/json
+
+{"name":"Inventory"}
+
+> {% client.global.set("pushProject", response.body.id); %}
+
+### Register device
+POST {{base}}/api/v1/projects/{{pushProject}}/devices
+Authorization: Bearer {{pushToken}}
+Content-Type: application/json
+
+{"name":"Scanner","platform":"ANDROID"}
+
+> {% client.global.set("pushDevice", response.body.id); %}
+
+### Create collection
+POST {{base}}/api/v1/projects/{{pushProject}}/collections
+Authorization: Bearer {{pushToken}}
+Content-Type: application/json
+
+{"name":"products"}
+
+> {% client.global.set("pushCollection", response.body.id); %}
+
+### CREATE
+POST {{base}}/api/v1/projects/{{pushProject}}/sync/push
+Authorization: Bearer {{pushToken}}
+Content-Type: application/json
+
+{"deviceId":"{{pushDevice}}","operations":[{"operationId":"{{create}}","collectionId":"{{pushCollection}}","documentId":"{{doc}}","type":"CREATE","data":{"stock":8}}]}
+
+### Inspect document
+GET {{base}}/api/v1/projects/{{pushProject}}/collections/{{pushCollection}}/documents/{{doc}}
+Authorization: Bearer {{pushToken}}
+
+### UPDATE
+POST {{base}}/api/v1/projects/{{pushProject}}/sync/push
+Authorization: Bearer {{pushToken}}
+Content-Type: application/json
+
+{"deviceId":"{{pushDevice}}","operations":[{"operationId":"550e8400-e29b-41d4-a716-446655440002","collectionId":"{{pushCollection}}","documentId":"{{doc}}","type":"UPDATE","baseVersion":0,"data":{"stock":7}}]}
+
+### Mixed batch with a stale UPDATE, an applied CREATE and a duplicate
+POST {{base}}/api/v1/projects/{{pushProject}}/sync/push
+Authorization: Bearer {{pushToken}}
+Content-Type: application/json
+
+{"deviceId":"{{pushDevice}}","operations":[
+  {"operationId":"550e8400-e29b-41d4-a716-446655440003","collectionId":"{{pushCollection}}","documentId":"{{doc}}","type":"UPDATE","baseVersion":0,"data":{"stock":2}},
+  {"operationId":"550e8400-e29b-41d4-a716-446655440004","collectionId":"{{pushCollection}}","documentId":"550e8400-e29b-41d4-a716-446655440005","type":"CREATE","data":{"stock":9}},
+  {"operationId":"{{create}}","collectionId":"{{pushCollection}}","documentId":"550e8400-e29b-41d4-a716-446655440006","type":"CREATE","data":{"stock":8}}
+]}
+
+### Duplicate original operation
+POST {{base}}/api/v1/projects/{{pushProject}}/sync/push
+Authorization: Bearer {{pushToken}}
+Content-Type: application/json
+
+{"deviceId":"{{pushDevice}}","operations":[{"operationId":"{{create}}","collectionId":"{{pushCollection}}","documentId":"{{doc}}","type":"CREATE","data":{"stock":8}}]}
+
+### DELETE
+POST {{base}}/api/v1/projects/{{pushProject}}/sync/push
+Authorization: Bearer {{pushToken}}
+Content-Type: application/json
+
+{"deviceId":"{{pushDevice}}","operations":[{"operationId":"550e8400-e29b-41d4-a716-446655440007","collectionId":"{{pushCollection}}","documentId":"{{doc}}","type":"DELETE","baseVersion":1}]}
+
+### Create a separate project
+POST {{base}}/api/v1/projects
+Authorization: Bearer {{pushToken}}
+Content-Type: application/json
+
+{"name":"Other inventory"}
+
+> {% client.global.set("pushOtherProject", response.body.id); %}
+
+### Attempt Push with a device from the first project
+POST {{base}}/api/v1/projects/{{pushOtherProject}}/sync/push
+Authorization: Bearer {{pushToken}}
+Content-Type: application/json
+
+{"deviceId":"{{pushDevice}}","operations":[{"operationId":"550e8400-e29b-41d4-a716-446655440008","collectionId":"{{pushCollection}}","documentId":"{{doc}}","type":"DELETE","baseVersion":2}]}
