@@ -1,6 +1,6 @@
 # Roadmap du backend
 
-Les phases 1 à 15 sont validées dans leur périmètre. La prochaine phase prévue concerne le monitoring et l’observabilité.
+Les phases 1 à 16 sont validées dans leur périmètre. La prochaine phase prévue concerne les tests avancés et la documentation.
 
 1. Initialisation du projet — validée avec PostgreSQL et Actuator.
 2. Modélisation des données et entités JPA — compilation et tests unitaires validés. Voir le [rapport](reports/phase-02-data-modeling.md).
@@ -17,6 +17,6 @@ Les phases 1 à 15 sont validées dans leur périmètre. La prochaine phase pré
 13. Pull Synchronization — validée avec 144 tests et des vérifications HTTP, dont une lecture du bootstrap et un essai sur 10 000 événements. Voir le [rapport](reports/phase-13-pull-synchronization.md).
 14. Conflict Resolution — validée avec 151 tests, dont la concurrence des résolutions et le rollback du journal. Voir le [rapport](reports/phase-14-conflict-resolution.md).
 15. Multi-tenancy, RBAC et sécurité avancée — validée avec 159 tests, la migration V10 → V11 et des vérifications HTTP. Voir le [rapport](reports/phase-15-multi-tenancy.md).
-16. Monitoring et observabilité
+16. Monitoring et observabilité — validée avec 185 tests, une pile Prometheus/Grafana/Jaeger et neuf alertes. Voir le [rapport](reports/phase-16-observability.md).
 17. Tests avancés et documentation
 18. CI/CD et déploiement

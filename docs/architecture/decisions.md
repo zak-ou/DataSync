@@ -104,3 +104,13 @@ V11 associe les projets à une organisation. Une clé unique partielle et une co
 ## ADR-017 · Autorisation tenant et identités applicatives
 
 Le JWT identifie une personne. Le serveur résout sa membership et sa permission à partir du projet ou de l’organisation ciblés. Les intégrations et appareils présentent des secrets révocables. Le projet et l’appareil authentifiés bornent Push et Pull. L’audit des réussites partage la transaction métier. La preuve de possession d’adresse est un prérequis pour activer l’acceptation des invitations.
+
+## ADR-018 · Observabilité globale et secrets d’infrastructure
+
+Les métriques Prometheus décrivent le serveur, pas un tenant. Le endpoint `/actuator/prometheus` utilise donc un jeton bearer d’infrastructure, distinct des JWT et credentials applicatifs. Un jeton absent ferme l’endpoint. Le filtre masque l’en-tête après validation pour que le filtre JWT aval ne tente pas d’interpréter ce secret.
+
+Les mutations ne publient leurs compteurs qu’après le commit via `AfterCommit`. Un rollback ou un rejeu idempotent ne gonfle pas les compteurs de nouvelles opérations. Les erreurs d’observabilité sont absorbées : Prometheus, Grafana ou Jaeger ne peuvent jamais faire échouer une synchronisation.
+
+Les tags sont limités à des énumérations, méthodes, statuts et templates de route. Les identifiants de tenant, projet, document, appareil, conflit ou utilisateur restent interdits. La jauge de conflits est rafraîchie par une tâche planifiée afin qu’un scrape ne déclenche pas de requête PostgreSQL.
+
+Prometheus, Grafana, Alertmanager et Jaeger sont fournis par le profil Compose `observability`. Les ports sont liés à `127.0.0.1`, les dashboards sont provisionnés en lecture seule et le jeton circule par un volume partagé, jamais par un fichier versionné.
