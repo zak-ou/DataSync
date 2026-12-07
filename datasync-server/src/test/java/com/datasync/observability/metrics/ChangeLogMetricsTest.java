@@ -19,7 +19,7 @@ class ChangeLogMetricsTest {
         var failure = metrics.startCursor();
         metrics.cursorFailed(failure);
 
-        assertThat(registry.get("datasync.changelog.events.created").counter().count()).isOne();
+        assertThat(registry.get("datasync.changelog.events").counter().count()).isOne();
         assertThat(registry.get("datasync.changelog.append.duration").timer().count()).isOne();
         assertThat(registry.get("datasync.changelog.cursor.allocation.duration").timer().count()).isEqualTo(2);
         assertThat(registry.get("datasync.changelog.cursor.allocation.failures").counter().count()).isOne();
