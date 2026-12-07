@@ -3,6 +3,12 @@ logging:
     org.flywaydb: INFO
     com.datasync: DEBUG
 
+management:
+  tracing:
+    enabled: ${TRACING_ENABLED:true}
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+
 datasync:
   security:
     cors:

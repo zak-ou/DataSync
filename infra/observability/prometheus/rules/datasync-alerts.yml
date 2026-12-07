@@ -1,0 +1,124 @@
+groups:
+  - name: datasync-availability
+    rules:
+      - alert: DatasyncServerDown
+        expr: up{job="datasync-server"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: datasync-server
+        annotations:
+          summary: "DataSync is not scrapeable"
+          description: "Prometheus has failed to scrape the DataSync actuator endpoint for two minutes."
+          runbook_url: "https://github.com/zak-ou/DataSync/blob/main/docs/runbooks/datasync-unavailable.md"
+      - alert: DatasyncHighHttp5xxRate
+        expr: |
+          sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_server_requests_seconds_count[5m])), 0.001)
+          > 0.05
+        for: 5m
+        labels:
+          severity: critical
+          service: datasync-server
+        annotations:
+          summary: "DataSync HTTP 5xx rate is above 5%"
+          description: "More than 5% of HTTP responses have failed for five minutes."
+          runbook_url: "https://github.com/zak-ou/DataSync/blob/main/docs/runbooks/high-error-rate.md"
+      - alert: DatasyncApiUnavailable
+        expr: |
+          sum(rate(http_server_requests_seconds_count[5m])) == 0
+          and on() up{job="datasync-server"} == 1
+        for: 10m
+        labels:
+          severity: warning
+          service: datasync-server
+        annotations:
+          summary: "DataSync is up but serving no HTTP traffic"
+          description: "The scrape succeeds but no HTTP requests have been observed for ten minutes."
+          runbook_url: "https://github.com/zak-ou/DataSync/blob/main/docs/runbooks/datasync-unavailable.md"
+
+  - name: datasync-synchronization
+    rules:
+      - alert: DatasyncHighPushLatency
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(datasync_sync_push_duration_seconds_bucket[5m]))
+          ) > 2
+        for: 5m
+        labels:
+          severity: warning
+          service: datasync-server
+        annotations:
+          summary: "DataSync Push p95 latency exceeds 2 seconds"
+          description: "The 95th percentile Push duration has exceeded its two-second objective for five minutes."
+          runbook_url: "https://github.com/zak-ou/DataSync/blob/main/docs/runbooks/high-push-latency.md"
+      - alert: DatasyncHighPushFailureRate
+        expr: |
+          sum(rate(datasync_sync_push_operations_total{outcome=~"FAILED|REJECTED"}[5m]))
+          /
+          clamp_min(sum(rate(datasync_sync_push_operations_total[5m])), 0.001)
+          > 0.1
+        for: 5m
+        labels:
+          severity: warning
+          service: datasync-server
+        annotations:
+          summary: "DataSync Push failure ratio is above 10%"
+          description: "Push operations are failing or being rejected at an unusual rate."
+          runbook_url: "https://github.com/zak-ou/DataSync/blob/main/docs/runbooks/high-error-rate.md"
+      - alert: DatasyncConflictBacklog
+        expr: datasync_conflicts_pending > 50
+        for: 10m
+        labels:
+          severity: warning
+          service: datasync-server
+        annotations:
+          summary: "DataSync has a growing conflict backlog"
+          description: "More than 50 conflicts have remained pending for ten minutes."
+          runbook_url: "https://github.com/zak-ou/DataSync/blob/main/docs/runbooks/conflict-backlog.md"
+      - alert: DatasyncHighReplayRate
+        expr: |
+          sum(rate(datasync_idempotency_replays_total[5m]))
+          /
+          clamp_min(sum(rate(datasync_sync_push_operations_total[5m])), 0.001)
+          > 0.5
+        for: 10m
+        labels:
+          severity: warning
+          service: datasync-server
+        annotations:
+          summary: "More than half of Push results are replays"
+          description: "A client may be retrying aggressively or not acknowledging durable results."
+          runbook_url: "https://github.com/zak-ou/DataSync/blob/main/docs/runbooks/high-push-latency.md"
+
+  - name: datasync-capacity
+    rules:
+      - alert: DatasyncDatabasePoolSaturation
+        expr: |
+          hikaricp_connections_active{pool="HikariPool-1"}
+          /
+          clamp_min(hikaricp_connections_max{pool="HikariPool-1"}, 1)
+          > 0.85
+        for: 5m
+        labels:
+          severity: critical
+          service: datasync-server
+        annotations:
+          summary: "DataSync database pool is saturated"
+          description: "HikariCP has used more than 85% of its connections for five minutes."
+          runbook_url: "https://github.com/zak-ou/DataSync/blob/main/docs/runbooks/database-pool-saturation.md"
+      - alert: DatasyncHighHeapUsage
+        expr: |
+          sum(jvm_memory_used_bytes{area="heap"})
+          /
+          clamp_min(sum(jvm_memory_max_bytes{area="heap"}), 1)
+          > 0.9
+        for: 5m
+        labels:
+          severity: warning
+          service: datasync-server
+        annotations:
+          summary: "DataSync JVM heap usage is above 90%"
+          description: "Heap pressure can increase latency and trigger aggressive garbage collection."
+          runbook_url: "https://github.com/zak-ou/DataSync/blob/main/docs/runbooks/high-memory-usage.md"

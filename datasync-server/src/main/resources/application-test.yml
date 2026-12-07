@@ -1,0 +1,13 @@
+spring:
+  main:
+    banner-mode: "off"
+
+management:
+  tracing:
+    enabled: false
+
+datasync:
+  observability:
+    scrape-token: test-observability-token
+    conflicts:
+      refresh-interval: 1s

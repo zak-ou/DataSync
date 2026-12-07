@@ -1,0 +1,23 @@
+logging:
+  structured:
+    format:
+      console: logstash
+    logstash:
+      add:
+        service: datasync-server
+      mdc:
+        requestId: requestId
+        traceId: traceId
+        spanId: spanId
+
+management:
+  tracing:
+    enabled: ${TRACING_ENABLED:true}
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

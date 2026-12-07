@@ -12,7 +12,7 @@ Flyway installe le schéma au démarrage et Hibernate valide son mapping. Les [i
 
 - `datasync-server/` contient le module Maven, son wrapper, les sources Java et le test de contexte.
 - `datasync-server/src/main/resources/` contient les profils Spring et le dossier des migrations Flyway.
-- `compose.yaml` définit PostgreSQL 17 et son volume persistant.
+- `compose.yaml` définit PostgreSQL 17 et, avec le profil `observability`, Prometheus, Grafana, Alertmanager et Jaeger.
 - `.env.example` fournit les valeurs locales à adapter. `AGENTS.md` décrit les conventions du dépôt.
 
 ## Démarrage local
@@ -86,3 +86,22 @@ Le JAR exécutable est produit dans `datasync-server/target/`. Arrêter le serve
 Les [API des organisations](docs/api/organizations-api.md), des [clés API](docs/api/api-keys-api.md) et des [credentials appareil](docs/api/device-credentials-api.md) décrivent les permissions et les exemples HTTP. Le profil prod exige HTTPS. La limite locale des opérations sensibles se règle avec SECURITY_RATE_LIMIT_PER_MINUTE et la durée maximale des credentials avec SECURITY_CREDENTIAL_MAX_VALIDITY_DAYS.
 
 Utiliser le profil dev pour Swagger. L’acceptation des invitations reste désactivée en attendant la vérification des adresses e-mail. Les projets existants sont rattachés à un espace personnel lors de la [migration V11](docs/database/tenant-migration.md).
+
+## Observabilité
+
+Le profil Compose optionnel démarre Prometheus, Grafana, Alertmanager et Jaeger :
+
+```sh
+docker compose --profile observability up -d
+```
+
+Définir auparavant `OBSERVABILITY_SCRAPE_TOKEN` et `GRAFANA_ADMIN_PASSWORD` dans le fichier local. Le serveur Java doit recevoir le même `OBSERVABILITY_SCRAPE_TOKEN`, avec `TRACING_ENABLED=true` pour envoyer les traces. Prometheus scrape `http://host.docker.internal:8080/actuator/prometheus`.
+
+| Interface | URL locale |
+|---|---|
+| Prometheus | http://localhost:9090 |
+| Grafana | http://localhost:3000 (port `GRAFANA_PORT`) |
+| Jaeger | http://localhost:16686 |
+| Alertmanager | http://localhost:9093 |
+
+Les six tableaux de bord et la source Prometheus sont provisionnés automatiquement. Les ports sont liés à la boucle locale. Le [guide d’observabilité](docs/features/monitoring-observability.md) décrit les métriques, les SLO, les alertes et les runbooks. Le endpoint métriques refuse les JWT et clés API : seul le jeton d’infrastructure est accepté.

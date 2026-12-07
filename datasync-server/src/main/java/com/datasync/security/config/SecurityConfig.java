@@ -7,6 +7,7 @@ import java.time.Clock;
 import com.datasync.security.credential.ApplicationCredentialFilter;
 import com.datasync.security.credential.CredentialAuthenticationProvider;
 import com.datasync.security.credential.SecurityRateLimitFilter;
+import com.datasync.observability.security.ScrapeTokenFilter;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.authorization.AuthorizationDecision;
@@ -62,11 +63,13 @@ public class SecurityConfig {
     SecurityFilterChain apiSecurity(HttpSecurity http, SecurityErrors errors, Environment environment,
             JwtAuthenticationConverter converter, CredentialAuthenticationProvider credentials, Clock clock,
             @Value("${datasync.security.rate-limit.per-minute:120}") int rateLimit,
-            @Value("${datasync.security.cors.allowed-origins:}") List<String> origins) throws Exception {
+            @Value("${datasync.security.cors.allowed-origins:}") List<String> origins,
+            @Value("${datasync.observability.scrape-token:}") String scrapeToken) throws Exception {
         var cors = new CorsConfiguration();
         cors.setAllowedOrigins(origins);
         cors.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE"));
-        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-API-Key"));
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-API-Key", "X-Request-ID"));
+        cors.setExposedHeaders(List.of("X-Request-ID"));
         cors.setAllowCredentials(false);
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors);
@@ -75,7 +78,8 @@ public class SecurityConfig {
             http.requiresChannel(channel -> channel.anyRequest().requiresSecure());
         }
 
-        return http.addFilterBefore(new ApplicationCredentialFilter(new ProviderManager(credentials), errors),
+        return http.addFilterBefore(new ScrapeTokenFilter(scrapeToken), BearerTokenAuthenticationFilter.class)
+                .addFilterBefore(new ApplicationCredentialFilter(new ProviderManager(credentials), errors),
                     BearerTokenAuthenticationFilter.class)
                 .addFilterBefore(new SecurityRateLimitFilter(clock, rateLimit), ApplicationCredentialFilter.class)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -121,7 +125,8 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.DELETE, "/api/v1/organizations/{organizationId}/members/{memberId}")
                             .access(platform);
                     a.requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
-                            .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/liveness",
+                                    "/actuator/health/readiness", "/actuator/prometheus").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/projects",
                                     "/api/v1/projects/{projectId}").access(platform)
                             .requestMatchers(HttpMethod.POST, "/api/v1/projects").access(platform)
