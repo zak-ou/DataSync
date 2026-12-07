@@ -5,6 +5,8 @@ import com.datasync.collection.service.CollectionAccessService;
 import com.datasync.device.entity.Device;
 import com.datasync.device.repository.DeviceRepository;
 import com.datasync.document.repository.DocumentRepository;
+import com.datasync.observability.metrics.AfterCommit;
+import com.datasync.observability.metrics.IdempotencyMetrics;
 import com.datasync.project.service.ProjectAccessService;
 import com.datasync.sync.dto.PushOperationRequest;
 import com.datasync.sync.dto.PushOperationResult;
@@ -38,6 +40,7 @@ public class SyncOperationRecordingService {
     private final IdempotencyService idempotency;
     private final IdempotencyProperties properties;
     private final EntityManager entities;
+    private final IdempotencyMetrics idempotencyMetrics;
 
     @Transactional(readOnly = true)
     public void authorizeBatch(UUID projectId, UUID deviceId) {
@@ -48,35 +51,41 @@ public class SyncOperationRecordingService {
     }
 
     Reservation reserveOrReplay(UUID projectId, UUID deviceId, PushOperationRequest request, String fingerprint) {
-        Scope scope = authorizeOperation(projectId, deviceId, request);
-        var stored = operations.findByIdAndProjectIdAndDeviceId(request.operationId(), projectId, deviceId);
-        if (stored.isPresent()) {
-            return new Reservation(null, idempotency.replay(request, fingerprint, stored.get()));
-        }
-        String originalTimeout = (String) entities.createNativeQuery("show lock_timeout").getSingleResult();
-        setLockTimeout(properties.lockTimeoutMs() + "ms");
+        var measurement = idempotencyMetrics.startClaim();
         try {
-            var operation = operations.saveAndFlush(new SyncOperation(request.operationId(), scope.device(),
-                    scope.collection(), request.documentId(), request.type(), request.data(), request.baseVersion(),
-                    fingerprint, OperationFingerprintService.VERSION));
-            setLockTimeout(originalTimeout);
-            return new Reservation(operation, null);
-        } catch (DataIntegrityViolationException ex) {
-            for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
-                if (cause instanceof ConstraintViolationException violation
-                        && "23505".equals(violation.getSQLState())
-                        && "pk_sync_operations".equals(violation.getConstraintName())) {
-                    throw new DuplicateOperation();
-                }
+            Scope scope = authorizeOperation(projectId, deviceId, request);
+            var stored = operations.findByIdAndProjectIdAndDeviceId(request.operationId(), projectId, deviceId);
+            if (stored.isPresent()) {
+                return new Reservation(null, idempotency.replay(request, fingerprint, stored.get()));
             }
-            throw ex;
-        } catch (RuntimeException ex) {
-            for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
-                if (cause instanceof SQLException sql && "55P03".equals(sql.getSQLState())) {
-                    throw new ReservationTimeout();
+            String originalTimeout = (String) entities.createNativeQuery("show lock_timeout").getSingleResult();
+            setLockTimeout(properties.lockTimeoutMs() + "ms");
+            try {
+                var operation = operations.saveAndFlush(new SyncOperation(request.operationId(), scope.device(),
+                        scope.collection(), request.documentId(), request.type(), request.data(), request.baseVersion(),
+                        fingerprint, OperationFingerprintService.VERSION));
+                setLockTimeout(originalTimeout);
+                AfterCommit.run(idempotencyMetrics::newOperation);
+                return new Reservation(operation, null);
+            } catch (DataIntegrityViolationException ex) {
+                for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+                    if (cause instanceof ConstraintViolationException violation
+                            && "23505".equals(violation.getSQLState())
+                            && "pk_sync_operations".equals(violation.getConstraintName())) {
+                        throw new DuplicateOperation();
+                    }
                 }
+                throw ex;
+            } catch (RuntimeException ex) {
+                for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+                    if (cause instanceof SQLException sql && "55P03".equals(sql.getSQLState())) {
+                        throw new ReservationTimeout();
+                    }
+                }
+                throw ex;
             }
-            throw ex;
+        } finally {
+            idempotencyMetrics.finishClaim(measurement);
         }
     }
 

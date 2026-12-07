@@ -8,6 +8,8 @@ import com.datasync.document.exception.InvalidDocumentException;
 import com.datasync.document.repository.DocumentRepository;
 import com.datasync.document.service.DocumentMutationService;
 import com.datasync.document.validation.DocumentDataValidator;
+import com.datasync.observability.metrics.AfterCommit;
+import com.datasync.observability.metrics.ConflictMetrics;
 import com.datasync.project.service.ProjectAccessService;
 import com.datasync.security.service.CurrentUserService;
 import com.datasync.sync.changelog.ChangeLogService;
@@ -15,7 +17,9 @@ import com.datasync.sync.enums.OperationType;
 import com.datasync.sync.idempotency.CanonicalJsonSerializer;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import java.security.MessageDigest;
+import io.micrometer.observation.annotation.Observed;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.UUID;
@@ -42,6 +46,7 @@ public class ConflictManagementService {
     private final ChangeLogService changes;
     private final DocumentDataValidator validator;
     private final CanonicalJsonSerializer canonical;
+    private final ConflictMetrics metrics;
 
     @Transactional
     public com.datasync.collection.dto.CollectionResponse configure(UUID project, UUID collection, ResolutionStrategy strategy) {
@@ -70,6 +75,7 @@ public class ConflictManagementService {
         return ConflictResponse.of(conflicts.findByIdAndProjectId(id, project).orElseThrow(this::notFound));
     }
 
+    @Observed(name = "datasync.conflict.manual.resolve")
     @Transactional
     public ConflictResponse resolve(UUID project, UUID id, ResolveConflictRequest request) {
         var row = lock(project, id);
@@ -84,6 +90,7 @@ public class ConflictManagementService {
             throw error(HttpStatus.CONFLICT, "RESOLUTION_ID_REUSED", "Resolution ID is already in use");
         }
         requirePending(row);
+        long started = System.nanoTime();
         boolean custom = request.decision() == ManualResolutionDecision.USE_CUSTOM;
         boolean hasData = request.resolvedData() != null && !request.resolvedData().isNull();
         if (hasData != custom) {
@@ -123,9 +130,12 @@ public class ConflictManagementService {
                 request.decision().name(), request.resolutionId(), fingerprint);
         conflicts.flush();
         audit.record(projects.requirePermission(project, CONFLICT_RESOLVE), "CONFLICT_RESOLVED", "CONFLICT", id);
+        AfterCommit.run(() -> metrics.resolved(row.getStrategy(), "MANUAL", request.decision().name(),
+                Duration.ofNanos(System.nanoTime() - started)));
         return ConflictResponse.of(row);
     }
 
+    @Observed(name = "datasync.conflict.dismiss")
     @Transactional
     public ConflictResponse dismiss(UUID project, UUID id, String reason) {
         var row = lock(project, id);
@@ -133,6 +143,7 @@ public class ConflictManagementService {
             requirePending(row);
             row.finish(ConflictStatus.DISMISSED, null, users.requireCurrentUser().getId(), reason, null, null);
             audit.record(projects.requirePermission(project, CONFLICT_RESOLVE), "CONFLICT_DISMISSED", "CONFLICT", id);
+            AfterCommit.run(metrics::dismissed);
         }
         return ConflictResponse.of(row);
     }

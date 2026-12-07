@@ -2,11 +2,13 @@ package com.datasync.sync.changelog;
 
 import com.datasync.collection.entity.SyncCollection;
 import com.datasync.document.entity.Document;
+import com.datasync.observability.metrics.ChangeLogMetrics;
 import com.datasync.project.entity.Project;
 import com.datasync.sync.entity.ChangeLog;
 import com.datasync.sync.enums.OperationType;
 import com.datasync.sync.repository.ChangeLogRepository;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -17,7 +19,8 @@ import static org.mockito.Mockito.*;
 class ChangeLogServiceTest {
     private final CursorAllocationService cursors = mock(CursorAllocationService.class);
     private final ChangeLogRepository changes = mock(ChangeLogRepository.class);
-    private final ChangeLogService service = new ChangeLogService(cursors, changes);
+    private final ChangeLogService service = new ChangeLogService(cursors, changes,
+            new ChangeLogMetrics(new SimpleMeterRegistry()));
 
     @Test
     void snapshotsAreIndependentAndDeleteCarriesNoData() {

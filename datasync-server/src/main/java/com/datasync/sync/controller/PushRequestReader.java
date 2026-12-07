@@ -34,13 +34,18 @@ class PushRequestReader {
     }
 
     PushRequest read(HttpServletRequest request) {
+        return readWithSize(request).request();
+    }
+
+    ParsedPush readWithSize(HttpServletRequest request) {
         int maximum = limits.maxRequestBytes();
         if (request.getContentLengthLong() > maximum) {
             throw tooLarge();
         }
         JsonNode root;
+        byte[] body;
         try {
-            byte[] body = request.getInputStream().readNBytes(maximum + 1);
+            body = request.getInputStream().readNBytes(maximum + 1);
             if (body.length > maximum) {
                 throw tooLarge();
             }
@@ -59,8 +64,10 @@ class PushRequestReader {
         }
         var entries = new ArrayList<JsonNode>(operations.size());
         operations.forEach(entries::add);
-        return new PushRequest(device, entries);
+        return new ParsedPush(new PushRequest(device, entries), body.length);
     }
+
+    record ParsedPush(PushRequest request, long bytes) {}
 
     private ResponseStatusException tooLarge() {
         return new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Push body exceeds the configured limit");

@@ -4,6 +4,7 @@ import com.datasync.auth.dto.LoginRequest;
 import com.datasync.auth.dto.RegisterRequest;
 import com.datasync.auth.service.AuthService;
 import com.datasync.common.exception.DuplicateEmailException;
+import com.datasync.observability.metrics.SecurityMetrics;
 import com.datasync.security.jwt.JwtService;
 import com.datasync.security.principal.DataSyncPrincipal;
 import com.datasync.user.entity.User;
@@ -33,6 +34,7 @@ class AuthServiceTest {
     @Mock PasswordEncoder passwords;
     @Mock AuthenticationManager authentication;
     @Mock JwtService tokens;
+    @Mock SecurityMetrics metrics;
     @InjectMocks AuthService service;
 
     @Test

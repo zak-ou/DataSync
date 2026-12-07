@@ -4,6 +4,8 @@ import com.datasync.document.repository.DocumentRepository;
 import com.datasync.document.service.DocumentMutationService;
 import com.datasync.document.exception.InvalidDocumentException;
 import com.datasync.document.validation.DocumentDataValidator;
+import com.datasync.observability.metrics.AfterCommit;
+import com.datasync.observability.metrics.ConflictMetrics;
 import com.datasync.sync.changelog.ChangeLogService;
 import com.datasync.sync.dto.PushOperationRequest;
 import com.datasync.sync.dto.PushOperationResult;
@@ -13,6 +15,8 @@ import com.datasync.sync.enums.OperationType;
 import com.datasync.sync.enums.SyncErrorCode;
 import com.datasync.sync.idempotency.CanonicalJsonSerializer;
 import com.datasync.sync.repository.ChangeLogRepository;
+import io.micrometer.observation.annotation.Observed;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -34,9 +38,12 @@ public class ConflictResolutionService {
     private final DocumentDataValidator validator;
     private final ChangeLogService changes;
     private final CanonicalJsonSerializer canonical;
+    private final ConflictMetrics metrics;
 
+    @Observed(name = "datasync.conflict.resolve")
     @Transactional(propagation = Propagation.MANDATORY)
     public PushOperationResult resolve(SyncOperation reserved, PushOperationRequest request, PushOperationResult previous) {
+        long started = System.nanoTime();
         var project = reserved.getProject().getId();
         var document = documents.findLockedByIdAndCollection_Id(request.documentId(), request.collectionId()).orElse(null);
         if (document == null) {
@@ -77,6 +84,16 @@ public class ConflictResolutionService {
             history.finish(ConflictStatus.AUTO_RESOLVED, document, null, result.reason(), null, null);
         }
         conflicts.saveAndFlush(history);
+        var metricType = type;
+        var metricHistory = history;
+        var decision = result.decision();
+        AfterCommit.run(() -> {
+            metrics.detected(metricType, selected);
+            if (metricHistory.getStatus() == ConflictStatus.AUTO_RESOLVED) {
+                metrics.resolved(selected, "AUTOMATIC", decision.name(),
+                        Duration.ofNanos(System.nanoTime() - started));
+            }
+        });
         log.debug("Conflict staged project={} collection={} document={} operation={} conflict={} type={} strategy={} status={} decision={}",
                 project, request.collectionId(), request.documentId(), request.operationId(), history.getId(),
                 type, selected, history.getStatus(), result.decision());

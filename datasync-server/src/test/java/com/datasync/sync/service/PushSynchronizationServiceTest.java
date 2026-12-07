@@ -1,6 +1,7 @@
 package com.datasync.sync.service;
 
 import com.datasync.document.validation.DocumentDataValidator;
+import com.datasync.observability.metrics.PushMetrics;
 import com.datasync.document.validation.DocumentLimits;
 import com.datasync.sync.config.SyncProperties;
 import com.datasync.sync.dto.PushOperationRequest;
@@ -11,6 +12,7 @@ import com.datasync.sync.enums.SyncErrorCode;
 import com.datasync.sync.validation.PushOperationValidator;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -27,7 +29,8 @@ class PushSynchronizationServiceTest {
     private final PushOperationValidator validator = new PushOperationValidator(
             new DocumentDataValidator(json, new DocumentLimits(256, 8)));
     private final PushSynchronizationService service = new PushSynchronizationService(
-            new SyncProperties(4, 1024), validator, recording, processor);
+            new SyncProperties(4, 1024), validator, recording, processor,
+            new PushMetrics(new SimpleMeterRegistry()));
     private final UUID project = UUID.randomUUID();
     private final UUID device = UUID.randomUUID();
 

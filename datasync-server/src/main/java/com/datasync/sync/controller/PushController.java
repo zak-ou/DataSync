@@ -85,6 +85,7 @@ public class PushController {
     @PostMapping(path = "/api/v1/projects/{projectId}/sync/push", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     public PushResponse push(@PathVariable UUID projectId, HttpServletRequest request) {
-        return synchronization.push(projectId, requests.read(request));
+        var parsed = requests.readWithSize(request);
+        return synchronization.push(projectId, parsed.request(), parsed.bytes());
     }
 }

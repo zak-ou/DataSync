@@ -2,6 +2,8 @@ package com.datasync.security.credential;
 
 import com.datasync.audit.SecurityAuditService;
 import com.datasync.device.repository.DeviceRepository;
+import com.datasync.observability.metrics.AfterCommit;
+import com.datasync.observability.metrics.SecurityMetrics;
 import com.datasync.project.service.ProjectAccessService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -32,6 +34,7 @@ public class CredentialManagementService {
     private final DeviceRepository devices;
     private final SecurityAuditService audit;
     private final Clock clock;
+    private final SecurityMetrics metrics;
 
     @Value("${datasync.security.credentials.max-validity-days:365}")
     private int maxValidityDays;
@@ -86,6 +89,7 @@ public class CredentialManagementService {
         }
         if (count == 1) {
             audit.record(actor, "API_KEY_REVOKED", "API_KEY", id);
+            AfterCommit.run(() -> metrics.credentialRevoked("API_KEY"));
         }
     }
 
@@ -135,6 +139,7 @@ public class CredentialManagementService {
         }
         if (count == 1) {
             audit.record(actor, "DEVICE_CREDENTIAL_REVOKED", "DEVICE_CREDENTIAL", id);
+            AfterCommit.run(() -> metrics.credentialRevoked("DEVICE_CREDENTIAL"));
         }
     }
 

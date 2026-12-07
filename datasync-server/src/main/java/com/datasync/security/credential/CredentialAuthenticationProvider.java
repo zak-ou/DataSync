@@ -1,5 +1,6 @@
 package com.datasync.security.credential;
 
+import com.datasync.observability.metrics.SecurityMetrics;
 import com.datasync.security.authorization.Permission;
 import com.datasync.security.tenant.TenantContext;
 import java.security.MessageDigest;
@@ -26,10 +27,22 @@ import static com.datasync.security.tenant.TenantContext.PrincipalType.*;
 public class CredentialAuthenticationProvider implements AuthenticationProvider {
     private final JdbcClient jdbc;
     private final Clock clock;
+    private final SecurityMetrics metrics;
 
     @Override
     public Authentication authenticate(Authentication authentication) {
         var token = (PresentedCredential) authentication;
+        try {
+            var authenticated = authenticateCredential(token);
+            metrics.authentication(token.device() ? "DEVICE" : "SERVICE_ACCOUNT", true);
+            return authenticated;
+        } catch (org.springframework.security.core.AuthenticationException failure) {
+            metrics.authentication(token.device() ? "DEVICE" : "SERVICE_ACCOUNT", false);
+            throw failure;
+        }
+    }
+
+    private Authentication authenticateCredential(PresentedCredential token) {
         String prefix = token.device() ? "ds_dc_" : "ds_sk_";
         String value = (String) token.getCredentials();
         if (value.length() != prefix.length() + 36 + 1 + 43 || !value.startsWith(prefix)

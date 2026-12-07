@@ -1,6 +1,7 @@
 package com.datasync.sync.service;
 
 import com.datasync.device.repository.DeviceRepository;
+import com.datasync.observability.metrics.PullMetrics;
 import com.datasync.project.service.ProjectAccessService;
 import com.datasync.sync.changelog.ProjectSyncStateRepository;
 import com.datasync.sync.dto.ChangeResponse;
@@ -13,6 +14,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import io.micrometer.observation.annotation.Observed;
 import static com.datasync.security.authorization.Permission.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,9 +36,22 @@ public class PullSynchronizationService {
     private final ProjectSyncStateRepository states;
     private final ChangeLogRepository changes;
     private final ObjectMapper json;
+    private final PullMetrics metrics;
 
+    @Observed(name = "datasync.sync.pull")
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 15)
     public PullResponse pull(UUID projectId, PullRequest request) {
+        var measurement = metrics.start();
+        PullResponse response = null;
+        try {
+            response = perform(projectId, request);
+            return response;
+        } finally {
+            metrics.finish(measurement, response);
+        }
+    }
+
+    private PullResponse perform(UUID projectId, PullRequest request) {
         long started = System.nanoTime();
         projects.requireSyncDevice(projectId, request.deviceId(), SYNC_PULL);
         if (!devices.existsByIdAndProjectId(request.deviceId(), projectId)) {

@@ -1,12 +1,14 @@
 package com.datasync.sync.idempotency;
 
 import com.datasync.collection.entity.SyncCollection;
+import com.datasync.observability.metrics.IdempotencyMetrics;
 import com.datasync.sync.dto.PushOperationRequest;
 import com.datasync.sync.entity.SyncOperation;
 import com.datasync.sync.enums.OperationStatus;
 import com.datasync.sync.enums.OperationType;
 import com.datasync.sync.enums.PushResultStatus;
 import com.datasync.sync.enums.SyncErrorCode;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +17,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class IdempotencyServiceTest {
-    private final IdempotencyService idempotency = new IdempotencyService();
+    private final IdempotencyService idempotency = new IdempotencyService(
+            new IdempotencyMetrics(new SimpleMeterRegistry()));
 
     @Test
     void readsOnlyStoredResultAndRejectsChangedContent() {

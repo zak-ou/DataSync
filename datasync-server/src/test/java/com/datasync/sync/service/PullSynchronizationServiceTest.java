@@ -2,6 +2,7 @@ package com.datasync.sync.service;
 
 import com.datasync.collection.entity.SyncCollection;
 import com.datasync.device.repository.DeviceRepository;
+import com.datasync.observability.metrics.PullMetrics;
 import com.datasync.project.service.ProjectAccessService;
 import com.datasync.sync.changelog.ProjectSyncState;
 import com.datasync.sync.changelog.ProjectSyncStateRepository;
@@ -10,6 +11,7 @@ import com.datasync.sync.entity.ChangeLog;
 import com.datasync.sync.enums.OperationType;
 import com.datasync.sync.repository.ChangeLogRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -28,7 +30,8 @@ class PullSynchronizationServiceTest {
     private final ProjectSyncStateRepository states = mock(ProjectSyncStateRepository.class);
     private final ChangeLogRepository changes = mock(ChangeLogRepository.class);
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
-    private final PullSynchronizationService service = new PullSynchronizationService(projects, devices, states, changes, json);
+    private final PullSynchronizationService service = new PullSynchronizationService(projects, devices, states, changes, json,
+            new PullMetrics(new SimpleMeterRegistry()));
     private final UUID project = UUID.randomUUID();
     private final UUID device = UUID.randomUUID();
 

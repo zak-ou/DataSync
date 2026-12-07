@@ -14,6 +14,8 @@ public interface SyncConflictRepository extends JpaRepository<SyncConflict, UUID
 
     boolean existsByResolutionId(UUID resolutionId);
 
+    long countByStatus(ConflictStatus status);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<SyncConflict> findLockedByIdAndProjectId(UUID id, UUID projectId);
 

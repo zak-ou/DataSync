@@ -14,6 +14,7 @@ import com.datasync.sync.enums.SyncErrorCode;
 import com.datasync.sync.idempotency.OperationFingerprintService;
 import com.datasync.sync.service.SyncOperationRecordingService.DuplicateOperation;
 import com.datasync.sync.service.SyncOperationRecordingService.ReservationTimeout;
+import io.micrometer.observation.annotation.Observed;
 import jakarta.persistence.OptimisticLockException;
 import java.sql.SQLException;
 import java.util.UUID;
@@ -52,6 +53,7 @@ public class SyncOperationProcessor {
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
+    @Observed(name = "datasync.sync.operation.process")
     public PushOperationResult process(UUID projectId, UUID deviceId, PushOperationRequest operation,
             BooleanSupplier firstMutationForDocument) {
         String fingerprint = fingerprints.fingerprint(projectId, deviceId, operation);
