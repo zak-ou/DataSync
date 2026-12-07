@@ -1,6 +1,6 @@
 # API des conflits
 
-Toutes les routes utilisent le JWT du propriétaire du projet. Les réponses avec snapshots incluent Cache-Control no-store.
+Toutes les routes utilisent un JWT de plateforme. La lecture exige CONFLICT_READ. La résolution et le rejet manuel exigent CONFLICT_RESOLVE. La modification de stratégie exige CONFLICT_CONFIGURE. Les réponses avec snapshots incluent Cache-Control no-store.
 
 | Méthode et chemin sous /api/v1/projects/{projectId} | Fonction |
 |---|---|

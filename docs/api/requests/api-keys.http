@@ -1,0 +1,21 @@
+@base = http://localhost:8080
+@jwt = REPLACE_LOCAL_JWT
+@key = REPLACE_LOCAL_SECRET
+@project = 00000000-0000-0000-0000-000000000000
+@device = 00000000-0000-0000-0000-000000000000
+@keyId = 00000000-0000-0000-0000-000000000000
+
+### Créer
+POST {{base}}/api/v1/projects/{{project}}/api-keys
+Authorization: Bearer {{jwt}}
+Content-Type: application/json
+
+{"name":"Backend inventaire","scopes":["sync:pull"],"expiresInDays":90}
+
+### Pull authentifié
+GET {{base}}/api/v1/projects/{{project}}/sync/pull?deviceId={{device}}&cursor=0
+X-API-Key: {{key}}
+
+### Révoquer
+POST {{base}}/api/v1/projects/{{project}}/api-keys/{{keyId}}/revoke
+Authorization: Bearer {{jwt}}

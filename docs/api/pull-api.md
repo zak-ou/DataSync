@@ -1,6 +1,6 @@
 # API Pull
 
-`GET /api/v1/projects/{projectId}/sync/pull?deviceId={deviceId}&cursor=0&limit=100` utilise le JWT du propriétaire et ne prend aucun corps. La réponse contient `Cache-Control: no-store`.
+`GET /api/v1/projects/{projectId}/sync/pull?deviceId={deviceId}&cursor=0&limit=100` accepte un JWT de plateforme doté de SYNC_PULL, une clé API du projet dotée de sync:pull ou le credential de l’appareil déclaré. La requête GET est sans corps. La réponse contient `Cache-Control: no-store`.
 
 | Paramètre | Règle |
 |---|---|
@@ -13,7 +13,7 @@ HTTP 200 contient `projectId`, `cursor`, `nextCursor`, `hasMore`, `count` et `ch
 | HTTP | Situation |
 |---|---|
 | 400 | Paramètre mal formé ou `CURSOR_AHEAD_OF_SERVER` lorsque le curseur dépasse le compteur visible |
-| 401 | JWT absent ou invalide |
+| 401 | Credential absent ou invalide |
 | 404 | Projet ou appareil absent ou inaccessible |
 | 500 | Erreur inattendue |
 | 503 | Stockage temporairement indisponible ou délai de lecture dépassé |

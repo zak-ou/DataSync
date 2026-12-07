@@ -1,6 +1,6 @@
 # API Push
 
-Envoyer `POST /api/v1/projects/{projectId}/sync/push` en JSON avec le Bearer JWT du propriétaire.
+Envoyer `POST /api/v1/projects/{projectId}/sync/push` en JSON avec un JWT de plateforme doté de SYNC_PUSH, une clé API du projet dotée de sync:push ou le credential de l’appareil déclaré.
 
 ```json
 {

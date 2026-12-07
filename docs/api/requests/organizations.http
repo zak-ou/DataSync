@@ -1,0 +1,33 @@
+@base = http://localhost:8080
+@jwt = REPLACE_LOCAL_JWT
+@org = 00000000-0000-0000-0000-000000000000
+@member = 00000000-0000-0000-0000-000000000000
+
+### Créer une organisation
+POST {{base}}/api/v1/organizations
+Authorization: Bearer {{jwt}}
+Content-Type: application/json
+
+{"name":"Équipe terrain","slug":"equipe-terrain"}
+
+### Lister les membres
+GET {{base}}/api/v1/organizations/{{org}}/members?page=0&size=20
+Authorization: Bearer {{jwt}}
+
+### Modifier un rôle
+PATCH {{base}}/api/v1/organizations/{{org}}/members/{{member}}
+Authorization: Bearer {{jwt}}
+Content-Type: application/json
+
+{"role":"VIEWER"}
+
+### Inviter
+POST {{base}}/api/v1/organizations/{{org}}/invitations
+Authorization: Bearer {{jwt}}
+Content-Type: application/json
+
+{"email":"developpeur@example.com","role":"DEVELOPER"}
+
+### Audit
+GET {{base}}/api/v1/organizations/{{org}}/audit-events?page=0&size=20
+Authorization: Bearer {{jwt}}

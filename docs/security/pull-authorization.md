@@ -1,3 +1,3 @@
 # Autorisation Pull
 
-Le GET passe par la chaîne JWT stateless et la politique deny-by-default. Le titulaire du JWT doit être propriétaire du projet, et l'appareil doit être attaché au même projet. Le rôle ADMIN n'accorde aucun accès transversal. Les identifiants sont vérifiés avant de lire le compteur et le journal. Utiliser des identités d'installation adaptées dans un futur SDK de production. Les logs ne contiennent que les métadonnées et durées.
+Le GET passe par Spring Security stateless. Le titulaire d’un JWT doit disposer de SYNC_PULL dans l’organisation du projet. Une clé API exige le scope sync:pull et le même projet. Un credential DEVICE exige également la correspondance avec l’appareil déclaré. Le service vérifie les identifiants avant de lire le compteur et le journal complet du projet. Les logs contiennent les métadonnées et durées.

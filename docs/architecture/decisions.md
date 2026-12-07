@@ -96,3 +96,11 @@ Pull vérifie le propriétaire et l'appareil, puis lit le compteur et un préfix
 ## ADR-015 · Conflits versionnés par collection
 
 MANUAL est la stratégie initiale. Le moteur lit les versions sous verrou et applique une décision dans la transaction de réservation et de journalisation. L'audit Push conserve les métadonnées initiales séparément de l'état courant du conflit. Une résolution manuelle a son propre identifiant unique et une empreinte canonique. Les tombstones restent protégés contre la résurrection.
+
+## ADR-016 · Organisations dans un schéma PostgreSQL partagé
+
+V11 associe les projets à une organisation. Une clé unique partielle et une contrainte différée garantissent la présence d’un seul OWNER à la validation. Le service sérialise les changements de membership et le transfert sur la ligne d’organisation. Le périmètre des ressources métier reste le projet.
+
+## ADR-017 · Autorisation tenant et identités applicatives
+
+Le JWT identifie une personne. Le serveur résout sa membership et sa permission à partir du projet ou de l’organisation ciblés. Les intégrations et appareils présentent des secrets révocables. Le projet et l’appareil authentifiés bornent Push et Pull. L’audit des réussites partage la transaction métier. La preuve de possession d’adresse est un prérequis pour activer l’acceptation des invitations.
