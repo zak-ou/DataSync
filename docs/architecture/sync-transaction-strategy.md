@@ -32,4 +32,4 @@ La clé primaire de SyncOperation arbitre la réservation après un contrôle d�
 
 L’audit couvre les opérations validées dont les références autorisées et les champs peuvent être stockés fidèlement. Les entrées invalides avant réservation, les collections inaccessibles et les échecs techniques n’ont pas d’audit définitif. Un échec de la tentative d’audit locale produit FAILED.
 
-La phase 12 réunira document, résultat et ChangeLog dans la même transaction. Avant Pull, prévoir une initialisation du journal qui couvre les documents déjà présents ou repartir d’une base de démonstration isolée.
+Le document, le résultat et le ChangeLog sont validés ensemble pour une mutation effective. La migration V9 initialise le journal avec l'état courant des documents déjà présents. [Initialisation du journal](../database/changelog-bootstrap.md).

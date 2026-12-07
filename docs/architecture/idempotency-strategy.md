@@ -54,6 +54,6 @@ flowchart TD
     Reserve -->|Insertion réussie| Process[Appliquer la règle du lot et traiter]
 ```
 
-La phase 12 pourra enregistrer le changement et son curseur dans la transaction d'une mutation effective. La branche de rejeu rend le résultat avant l'appel à la mutation.
+Une mutation effective enregistre son changement et son curseur dans sa transaction. La branche de rejeu rend le résultat avant l'appel à la mutation.
 
 Les résultats individuels permettent de compter séparément les exécutions, les replays et les réutilisations de clé. Les futurs compteurs `datasync.sync.operations.executed`, `datasync.sync.operations.replayed` et `datasync.sync.operations.key_reused` pourront utiliser les décisions du processeur sans inclure d'UUID dans leurs dimensions.

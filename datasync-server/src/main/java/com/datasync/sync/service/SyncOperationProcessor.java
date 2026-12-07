@@ -6,6 +6,7 @@ import com.datasync.document.exception.DocumentNotFoundException;
 import com.datasync.document.exception.DocumentVersionMismatchException;
 import com.datasync.document.exception.InvalidDocumentException;
 import com.datasync.document.service.DocumentMutationService;
+import com.datasync.sync.changelog.ChangeLogService;
 import com.datasync.sync.dto.PushOperationRequest;
 import com.datasync.sync.dto.PushOperationResult;
 import com.datasync.sync.enums.SyncErrorCode;
@@ -34,13 +35,15 @@ public class SyncOperationProcessor {
     private final DocumentMutationService documents;
     private final SyncOperationRecordingService recording;
     private final OperationFingerprintService fingerprints;
+    private final ChangeLogService changes;
     private final TransactionTemplate transaction;
 
     public SyncOperationProcessor(DocumentMutationService documents, SyncOperationRecordingService recording,
-            PlatformTransactionManager transactions, OperationFingerprintService fingerprints) {
+            PlatformTransactionManager transactions, OperationFingerprintService fingerprints, ChangeLogService changes) {
         this.documents = documents;
         this.recording = recording;
         this.fingerprints = fingerprints;
+        this.changes = changes;
         transaction = new TransactionTemplate(transactions);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -66,6 +69,7 @@ public class SyncOperationProcessor {
                     case DELETE -> documents.softDelete(projectId, operation.collectionId(), operation.documentId(),
                             operation.baseVersion());
                 };
+                changes.appendIfChanged(document, operation.type(), operation.baseVersion(), operation.operationId());
                 recording.markApplied(reserved.operation(), document.getVersion());
                 return PushOperationResult.applied(operation.operationId(), document.getVersion());
             });

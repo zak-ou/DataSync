@@ -64,6 +64,9 @@ public class ChangeLog {
     @Column(name = "version", nullable = false, updatable = false)
     private Long version;
 
+    @Column(name = "bootstrap", nullable = false, updatable = false)
+    private boolean bootstrap;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

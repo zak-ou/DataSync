@@ -29,6 +29,9 @@ HTTP 200 fournit totalOperations, appliedOperations, conflictOperations, rejecte
 
 Renvoyer le même operationId et le même contenu dans le projet, l’appareil et la collection d’origine restitue le résultat définitif enregistré avec replayed=true. Les propriétés d’objet réordonnées et les nombres équivalents conservent leur empreinte. replayedOperations est un sous-ensemble des compteurs métier. Un lot peut contenir deux occurrences identiques et la seconde restitue le résultat de la première lorsque celle-ci est définitive.
 
+Une mutation effective valide dans la même transaction le document, son résultat Push et une entrée du journal. DELETE inscrit un tombstone sans contenu. Les replays et les UPDATE qui conservent le même contenu n'avancent pas le curseur. Un échec d'écriture du journal annule la mutation et permet de renvoyer le même UUID. [Journal des mutations](../features/changelog.md).
+
+
 | Code | Signification |
 |---|---|
 | INVALID_OPERATION | Champs, UUID ou type invalides |

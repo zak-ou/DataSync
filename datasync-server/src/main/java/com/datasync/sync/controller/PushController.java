@@ -61,6 +61,8 @@ public class PushController {
                     + "corrected operation. Changed content yields IDEMPOTENCY_KEY_REUSED. Legacy IDs remain reserved and "
                     + "may yield LEGACY_OPERATION_RESULT_UNAVAILABLE. Results are retained while their audit rows exist. "
                     + "OPERATION_IN_PROGRESS and INTERNAL_ERROR allow retrying the original operation. "
+                    + "An effective mutation commits with its journal entry. DELETE publishes a tombstone. "
+                    + "Replays and unchanged updates produce no journal entry. A failed journal write rolls back the mutation. "
                     + "Defaults: 50 operations and a 2 MiB request.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

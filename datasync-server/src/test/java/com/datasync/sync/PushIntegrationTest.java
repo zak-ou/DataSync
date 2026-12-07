@@ -73,7 +73,15 @@ class PushIntegrationTest {
         assertThat(tombstone.isDeleted()).isTrue();
         assertThat(tombstone.getData()).isEqualTo(data(2));
         assertThat(storedOperation(delete).getProcessedAt()).isNotNull();
-        assertThat(changes.count()).isEqualTo(journalSize);
+        assertThat(changes.count()).isEqualTo(journalSize + 3);
+        var journal = changes.findByProjectIdAndCursorGreaterThanOrderByCursorAsc(scope.project(), 0L,
+                org.springframework.data.domain.PageRequest.of(0, 10)).getContent();
+        assertThat(journal).extracting(com.datasync.sync.entity.ChangeLog::getCursor).containsExactly(1L, 2L, 3L);
+        assertThat(journal.get(0).getSnapshot()).isEqualTo(data(1).put("old", true));
+        assertThat(journal.get(1).getSnapshot()).isEqualTo(data(2));
+        assertThat(journal.get(2).getSnapshot()).isNull();
+        assertThat(push(scope, create, update, delete).path("replayedOperations").asInt()).isEqualTo(3);
+        assertThat(changes.count()).isEqualTo(journalSize + 3);
         assertThat(jdbc.queryForObject("select last_sync_at is not null from devices where id = ?",
                 Boolean.class, scope.device())).isTrue();
     }
@@ -119,6 +127,82 @@ class PushIntegrationTest {
         assertApplied(result(push(scope, operation(scope, existing, "DELETE", 0L, null)), 0), 1);
         assertError(result(push(scope, operation(scope, existing, "UPDATE", 1L, data(2))), 0),
                 "REJECTED", "DOCUMENT_DELETED");
+    }
+
+    @Test
+    void noOpAndBusinessFailuresDoNotAdvanceTheProjectCursor() throws Exception {
+        Scope scope = scope(account());
+        assertThat(cursor(scope)).isZero();
+        UUID doc = seed(scope, 1);
+        var noOp = operation(scope, doc, "UPDATE", 0L, data(1));
+        assertApplied(result(push(scope, noOp), 0), 0);
+        assertError(result(push(scope, operation(scope, doc, "UPDATE", 9L, data(2))), 0),
+                "CONFLICT", "VERSION_MISMATCH");
+        assertError(result(push(scope, operation(scope, UUID.randomUUID(), "DELETE", 0L, null)), 0),
+                "REJECTED", "DOCUMENT_NOT_FOUND");
+        assertThat(cursor(scope)).isOne();
+        assertThat(changes.findFirstByProjectIdOrderByCursorDesc(scope.project()).orElseThrow().getCursor()).isOne();
+    }
+
+    @Test
+    void journalInsertFailureRollsBackCursorDocumentAndReservation() throws Exception {
+        Scope scope = scope(account());
+        UUID doc = UUID.randomUUID();
+        var create = operation(scope, doc, "CREATE", null, data(1));
+        jdbc.execute("alter table change_log add constraint test_abort_change check (document_id <> '" + doc + "')");
+        try {
+            assertError(result(push(scope, create), 0), "FAILED", "INTERNAL_ERROR");
+            assertThat(cursor(scope)).isZero();
+            assertThat(documents.existsById(doc)).isFalse();
+            assertThat(operations.existsById(id(create, "operationId"))).isFalse();
+        } finally {
+            jdbc.execute("alter table change_log drop constraint test_abort_change");
+        }
+        assertApplied(result(push(scope, create), 0), 0);
+        assertThat(cursor(scope)).isOne();
+    }
+
+    @Test
+    void uncommittedCursorBlocksOnlyItsProjectAndIsReusedAfterRollback() throws Exception {
+        String token = account();
+        Scope scope = scope(token);
+        Scope other = scope(token);
+        var first = operation(scope, UUID.randomUUID(), "CREATE", null, data(1));
+        var second = operation(scope, UUID.randomUUID(), "CREATE", null, data(2));
+        try (var pool = Executors.newFixedThreadPool(2); var lock = source.getConnection();
+                var allocate = lock.prepareStatement("update project_sync_state set last_cursor = 1 where project_id = ?")) {
+            lock.setAutoCommit(false);
+            allocate.setObject(1, scope.project());
+            allocate.executeUpdate();
+            Future<JsonNode> a = pool.submit(() -> result(push(scope, first), 0));
+            Future<JsonNode> b = pool.submit(() -> result(push(scope, second), 0));
+            try {
+                await().atMost(15, TimeUnit.SECONDS).untilAsserted(() -> assertThat(jdbc.queryForObject("""
+                        select count(*) from pg_stat_activity where datname = current_database()
+                          and wait_event_type = 'Lock' and query ilike 'update project_sync_state%'
+                        """, Long.class)).isEqualTo(2));
+                assertThat(cursor(scope)).isZero();
+                assertThat(changes.findFirstByProjectIdOrderByCursorDesc(scope.project())).isEmpty();
+                seed(other, 3);
+                assertThat(cursor(other)).isOne();
+            } finally {
+                lock.rollback();
+            }
+            assertApplied(a.get(15, TimeUnit.SECONDS), 0);
+            assertApplied(b.get(15, TimeUnit.SECONDS), 0);
+        }
+        var page = org.springframework.data.domain.PageRequest.of(0, 1);
+        var head = changes.findByProjectIdAndCursorGreaterThanOrderByCursorAsc(scope.project(), 0L, page);
+        assertThat(head.hasNext()).isTrue();
+        assertThat(head.getContent().getFirst().getCursor()).isOne();
+        var tail = changes.findByProjectIdAndCursorGreaterThanOrderByCursorAsc(scope.project(), 1L, page);
+        assertThat(tail.getContent().getFirst().getCursor()).isEqualTo(2);
+        assertThat(tail.hasNext()).isFalse();
+    }
+
+    private long cursor(Scope scope) {
+        return jdbc.queryForObject("select last_cursor from project_sync_state where project_id = ?",
+                Long.class, scope.project());
     }
 
     @Test
@@ -182,6 +266,7 @@ class PushIntegrationTest {
         var conflict = operation(scope, doc, "UPDATE", 8L, data(2));
         assertThat(result(push(scope, conflict), 0).path("currentVersion").longValue()).isZero();
         assertApplied(result(push(scope, operation(scope, doc, "UPDATE", 0L, data(3))), 0), 1);
+        assertApplied(result(push(scope, operation(scope, doc, "UPDATE", 1L, data(4))), 0), 2);
 
         var replay = push(scope, rejected, conflict);
         assertThat(replay.path("replayedOperations").intValue()).isEqualTo(2);
