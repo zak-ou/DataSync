@@ -9,6 +9,7 @@ import com.datasync.common.response.PageResponse;
 import com.datasync.project.service.ProjectAccessService;
 import jakarta.persistence.EntityManager;
 import java.util.UUID;
+import static com.datasync.security.authorization.Permission.*;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -33,7 +34,7 @@ public class SyncCollectionService {
 
     @Transactional
     public CollectionResponse createCollection(UUID projectId, CreateCollectionRequest request) {
-        var project = projects.requireOwnedProject(projectId);
+        var project = projects.requireAccessibleProject(projectId, COLLECTION_MANAGE);
         if (collections.existsByProjectIdAndName(projectId, request.name())) {
             throw duplicateName();
         }
@@ -59,13 +60,13 @@ public class SyncCollectionService {
         if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid collection pagination");
         }
-        projects.requireOwnedProject(projectId);
+        projects.requireAccessibleProject(projectId, COLLECTION_READ);
         return PageResponse.from(collections.findAllByProjectId(projectId, PageRequest.of(page, size, COLLECTION_ORDER))
                 .map(SyncCollectionMapper::toResponse));
     }
 
     public CollectionResponse getCollection(UUID projectId, UUID collectionId) {
-        return SyncCollectionMapper.toResponse(access.requireOwnedCollection(projectId, collectionId));
+        return SyncCollectionMapper.toResponse(access.requireCollection(projectId, collectionId, COLLECTION_READ));
     }
 
     private ResponseStatusException duplicateName() {

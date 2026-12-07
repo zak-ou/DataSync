@@ -2,6 +2,7 @@ package com.datasync.document.service;
 
 import com.datasync.document.entity.Document;
 import java.util.UUID;
+import static com.datasync.security.authorization.Permission.*;
 import org.junit.jupiter.api.Test;
 import com.datasync.collection.service.CollectionAccessService;
 import com.datasync.document.exception.DocumentNotFoundException;
@@ -36,7 +37,7 @@ class DocumentAccessServiceTest {
                 .thenReturn(Optional.of(document));
         assertThat(access.requireActiveOwnedDocument(project, collection, id)).isSameAs(document);
         var order = inOrder(collections, documents);
-        order.verify(collections).requireOwnedCollection(project, collection);
+        order.verify(collections).requireCollection(project, collection, DOCUMENT_READ);
         order.verify(documents).findByIdAndCollection_IdAndCollection_Project_IdAndDeletedFalse(id, collection, project);
     }
 
@@ -45,7 +46,7 @@ class DocumentAccessServiceTest {
         assertThatThrownBy(() -> access.requireActiveOwnedDocument(project, collection, id))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
-        assertThatThrownBy(() -> access.requireOwnedDocumentIncludingDeleted(project, collection, id))
+        assertThatThrownBy(() -> access.requireSyncDocumentIncludingDeleted(project, collection, id))
                 .isInstanceOf(DocumentNotFoundException.class);
     }
 }

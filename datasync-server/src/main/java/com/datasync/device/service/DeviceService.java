@@ -10,6 +10,7 @@ import com.datasync.device.repository.DeviceRepository;
 import com.datasync.project.service.ProjectAccessService;
 import jakarta.persistence.EntityManager;
 import java.util.UUID;
+import static com.datasync.security.authorization.Permission.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -27,11 +28,12 @@ public class DeviceService {
     private final DeviceRepository devices;
     private final ProjectAccessService access;
     private final EntityManager entities;
+    private final com.datasync.security.service.CurrentUserService users;
 
     @Transactional
     public DeviceResponse registerDevice(UUID projectId, RegisterDeviceRequest request) {
-        var project = access.requireOwnedProject(projectId);
-        var device = devices.saveAndFlush(new Device(request.name(), request.platform(), project, project.getOwner()));
+        var project = access.requireAccessibleProject(projectId, DEVICE_MANAGE);
+        var device = devices.saveAndFlush(new Device(request.name(), request.platform(), project, users.requireCurrentUser()));
         entities.refresh(device);
         return DeviceMapper.toResponse(device);
     }
@@ -40,17 +42,19 @@ public class DeviceService {
         if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid device pagination");
         }
-        access.requireOwnedProject(projectId);
+        access.requireAccessibleProject(projectId, DEVICE_READ);
         return PageResponse.from(devices.findAllByProjectId(projectId, PageRequest.of(page, size, DEVICE_ORDER))
                 .map(DeviceMapper::toResponse));
     }
 
     public DeviceResponse getDevice(UUID projectId, UUID deviceId) {
+        access.requireAccessibleProject(projectId, DEVICE_READ);
         return DeviceMapper.toResponse(requireDevice(projectId, deviceId));
     }
 
     @Transactional
     public DeviceResponse updateDevice(UUID projectId, UUID deviceId, UpdateDeviceRequest request) {
+        access.requireAccessibleProject(projectId, DEVICE_MANAGE);
         Device device = requireDevice(projectId, deviceId);
         device.rename(request.name());
         devices.flush();
@@ -59,7 +63,6 @@ public class DeviceService {
     }
 
     private Device requireDevice(UUID projectId, UUID deviceId) {
-        access.requireOwnedProject(projectId);
         return devices.findByIdAndProjectId(deviceId, projectId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Device not found"));
     }

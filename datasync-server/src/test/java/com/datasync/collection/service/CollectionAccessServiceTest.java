@@ -7,6 +7,7 @@ import com.datasync.project.service.ProjectAccessService;
 import com.datasync.user.entity.User;
 import java.util.Optional;
 import java.util.UUID;
+import static com.datasync.security.authorization.Permission.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -33,17 +34,17 @@ class CollectionAccessServiceTest {
         var collection = new SyncCollection("products", project);
         when(collections.findByIdAndProjectId(collectionId, projectId)).thenReturn(Optional.of(collection));
 
-        assertThat(access.requireOwnedCollection(projectId, collectionId)).isSameAs(collection);
+        assertThat(access.requireCollection(projectId, collectionId, COLLECTION_READ)).isSameAs(collection);
         var order = inOrder(projects, collections);
-        order.verify(projects).requireOwnedProject(projectId);
+        order.verify(projects).requireAccessibleProject(projectId, COLLECTION_READ);
         order.verify(collections).findByIdAndProjectId(collectionId, projectId);
     }
 
     @Test
     void keepsInaccessibleProjectOpaque() {
         var failure = new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found");
-        when(projects.requireOwnedProject(projectId)).thenThrow(failure);
-        assertThatThrownBy(() -> access.requireOwnedCollection(projectId, collectionId)).isSameAs(failure);
+        when(projects.requireAccessibleProject(projectId, COLLECTION_READ)).thenThrow(failure);
+        assertThatThrownBy(() -> access.requireCollection(projectId, collectionId, COLLECTION_READ)).isSameAs(failure);
         verifyNoInteractions(collections);
     }
 
@@ -52,7 +53,7 @@ class CollectionAccessServiceTest {
         UUID outside = UUID.randomUUID();
         for (UUID id : new UUID[] {collectionId, outside}) {
             when(collections.findByIdAndProjectId(id, projectId)).thenReturn(Optional.empty());
-            assertThatThrownBy(() -> access.requireOwnedCollection(projectId, id))
+            assertThatThrownBy(() -> access.requireCollection(projectId, id, COLLECTION_READ))
                     .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
                         assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
                         assertThat(failure.getReason()).isEqualTo("Collection not found");

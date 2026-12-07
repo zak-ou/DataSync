@@ -19,6 +19,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.UUID;
+import static com.datasync.security.authorization.Permission.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -31,6 +32,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class ConflictManagementService {
     private final ProjectAccessService projects;
+    private final com.datasync.audit.SecurityAuditService audit;
     private final CollectionAccessService collections;
     private final SyncCollectionRepository collectionRows;
     private final CurrentUserService users;
@@ -43,9 +45,10 @@ public class ConflictManagementService {
 
     @Transactional
     public com.datasync.collection.dto.CollectionResponse configure(UUID project, UUID collection, ResolutionStrategy strategy) {
-        var entity = collections.requireOwnedCollection(project, collection);
+        var entity = collections.requireCollection(project, collection, CONFLICT_CONFIGURE);
         entity.changeConflictResolutionStrategy(strategy);
         collectionRows.flush();
+        audit.record(projects.requirePermission(project, CONFLICT_CONFIGURE), "CONFLICT_STRATEGY_CHANGED", "COLLECTION", collection);
         return SyncCollectionMapper.toResponse(entity);
     }
 
@@ -55,7 +58,7 @@ public class ConflictManagementService {
         if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE) {
             throw error(HttpStatus.BAD_REQUEST, "INVALID_CONFLICT_PAGE", "Invalid conflict pagination");
         }
-        projects.requireOwnedProject(project);
+        projects.requireAccessibleProject(project, CONFLICT_READ);
         var order = Sort.by(Sort.Direction.DESC, "createdAt", "id");
         return PageResponse.from(conflicts.list(project, status, collection, document, type, strategy,
                 PageRequest.of(page, size, order)));
@@ -63,7 +66,7 @@ public class ConflictManagementService {
 
     @Transactional(readOnly = true)
     public ConflictResponse get(UUID project, UUID id) {
-        projects.requireOwnedProject(project);
+        projects.requireAccessibleProject(project, CONFLICT_READ);
         return ConflictResponse.of(conflicts.findByIdAndProjectId(id, project).orElseThrow(this::notFound));
     }
 
@@ -119,6 +122,7 @@ public class ConflictManagementService {
         row.finish(ConflictStatus.MANUALLY_RESOLVED, document, users.requireCurrentUser().getId(),
                 request.decision().name(), request.resolutionId(), fingerprint);
         conflicts.flush();
+        audit.record(projects.requirePermission(project, CONFLICT_RESOLVE), "CONFLICT_RESOLVED", "CONFLICT", id);
         return ConflictResponse.of(row);
     }
 
@@ -128,12 +132,13 @@ public class ConflictManagementService {
         if (row.getStatus() != ConflictStatus.DISMISSED) {
             requirePending(row);
             row.finish(ConflictStatus.DISMISSED, null, users.requireCurrentUser().getId(), reason, null, null);
+            audit.record(projects.requirePermission(project, CONFLICT_RESOLVE), "CONFLICT_DISMISSED", "CONFLICT", id);
         }
         return ConflictResponse.of(row);
     }
 
     private SyncConflict lock(UUID project, UUID id) {
-        projects.requireOwnedProject(project);
+        projects.requireAccessibleProject(project, CONFLICT_RESOLVE);
         return conflicts.findLockedByIdAndProjectId(id, project).orElseThrow(this::notFound);
     }
 

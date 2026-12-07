@@ -14,6 +14,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.Objects;
 import java.util.UUID;
+import static com.datasync.security.authorization.Permission.*;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -33,7 +34,7 @@ public class DocumentMutationService {
 
     public Document create(UUID projectId, UUID collectionId, UUID documentId, JsonNode data) {
         requireIdentifiers(projectId, collectionId, documentId);
-        var collection = collections.requireOwnedCollection(projectId, collectionId);
+        var collection = collections.requireCollection(projectId, collectionId, SYNC_PUSH);
         validator.validate(data);
         if (documents.existsById(documentId)) {
             throw new DocumentAlreadyExistsException();
@@ -75,7 +76,7 @@ public class DocumentMutationService {
         if (baseVersion == null || baseVersion < 0) {
             throw new InvalidDocumentException(Reason.BASE_VERSION, "A nonnegative base version is required");
         }
-        Document document = access.requireOwnedDocumentIncludingDeleted(projectId, collectionId, documentId);
+        Document document = access.requireSyncDocumentIncludingDeleted(projectId, collectionId, documentId);
         if (document.isDeleted()) {
             throw new DocumentDeletedException();
         }

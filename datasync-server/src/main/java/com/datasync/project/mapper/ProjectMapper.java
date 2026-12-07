@@ -8,6 +8,6 @@ public final class ProjectMapper {
 
     public static ProjectResponse toResponse(Project project) {
         return new ProjectResponse(project.getId(), project.getName(), project.getDescription(),
-                project.getOwner().getId(), project.getCreatedAt(), project.getUpdatedAt());
+                project.getOwner().getId(), project.getCreatedAt(), project.getUpdatedAt(), project.getOrganizationId());
     }
 }

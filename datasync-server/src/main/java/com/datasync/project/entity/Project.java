@@ -37,7 +37,15 @@ public class Project extends AuditableEntity {
     @JoinColumn(name = "owner_id", nullable = false, updatable = false)
     private User owner;
 
+    @Column(name = "organization_id", updatable = false)
+    private UUID organizationId;
+
     public Project(String name, String description, User owner) {
+        this(name, description, owner, null);
+    }
+
+    public Project(String name, String description, User owner, UUID organizationId) {
+        this.organizationId = organizationId;
         this.name = name;
         this.description = description;
         this.owner = owner;

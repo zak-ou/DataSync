@@ -18,6 +18,7 @@ import jakarta.persistence.EntityManager;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.UUID;
+import static com.datasync.security.authorization.Permission.*;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -40,7 +41,7 @@ public class SyncOperationRecordingService {
 
     @Transactional(readOnly = true)
     public void authorizeBatch(UUID projectId, UUID deviceId) {
-        projects.requireOwnedProject(projectId);
+        projects.requireSyncDevice(projectId, deviceId, SYNC_PUSH);
         if (!devices.existsByIdAndProjectId(deviceId, projectId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Device not found");
         }
@@ -93,7 +94,8 @@ public class SyncOperationRecordingService {
     }
 
     private Scope authorizeOperation(UUID projectId, UUID deviceId, PushOperationRequest request) {
-        var collection = collections.requireOwnedCollection(projectId, request.collectionId());
+        projects.requireSyncDevice(projectId, deviceId, SYNC_PUSH);
+        var collection = collections.requireCollection(projectId, request.collectionId(), SYNC_PUSH);
         var device = devices.findByIdAndProjectId(deviceId, projectId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Device not found"));
         return new Scope(device, collection);

@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.UUID;
+import static com.datasync.security.authorization.Permission.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,6 +33,7 @@ class ProjectServiceTest {
     @Mock ProjectAccessService access;
     @Mock CurrentUserService currentUser;
     @Mock EntityManager entities;
+    @Mock com.datasync.security.authorization.AuthorizationService authorization;
     @Mock User owner;
     @InjectMocks ProjectService service;
 
@@ -53,7 +55,7 @@ class ProjectServiceTest {
             assertThat(project.getOwner()).isSameAs(owner);
             return project;
         });
-        var result = service.createProject(new CreateProjectRequest("  Inventory  ", null));
+        var result = service.createProject(UUID.randomUUID(), new CreateProjectRequest("  Inventory  ", null));
         assertThat(result.name()).isEqualTo("Inventory");
         assertThat(result.description()).isNull();
         assertThat(result.ownerId()).isEqualTo(ownerId);
@@ -70,10 +72,10 @@ class ProjectServiceTest {
 
     @Test
     void returnsScopedPageMetadataAndMappedContent() {
-        var page = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        var page = PageRequest.of(0, 20);
         when(currentUser.requireCurrentUser()).thenReturn(owner);
         when(owner.getId()).thenReturn(ownerId);
-        when(projects.findAllByOwnerId(ownerId, page)).thenReturn(new PageImpl<>(List.of(existing), page, 1));
+        when(projects.findVisibleProjects(ownerId, page)).thenReturn(new PageImpl<>(List.of(existing), page, 1));
         var result = service.getMyProjects(0, 20);
         assertThat(result.totalElements()).isOne();
         assertThat(result.content().getFirst().name()).isEqualTo("Original");
@@ -82,13 +84,13 @@ class ProjectServiceTest {
 
     @Test
     void mapsAuthorizedProject() {
-        when(access.requireOwnedProject(projectId)).thenReturn(existing);
+        when(access.requireAccessibleProject(projectId, PROJECT_READ)).thenReturn(existing);
         assertThat(service.getProject(projectId).name()).isEqualTo("Original");
     }
 
     @Test
     void appliesPatchWithoutReplacingOmittedValues() throws Exception {
-        when(access.lockOwnedProject(projectId)).thenReturn(existing);
+        when(access.lockAccessibleProject(projectId)).thenReturn(existing);
         var jackson = new ObjectMapper();
         var rename = jackson.readValue("{\"name\":\" Renamed \"}", UpdateProjectRequest.class);
         assertThat(service.updateProject(projectId, rename).description()).isEqualTo("Offline");

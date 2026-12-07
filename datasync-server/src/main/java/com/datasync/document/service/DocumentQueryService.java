@@ -6,6 +6,7 @@ import com.datasync.document.dto.DocumentResponse;
 import com.datasync.document.mapper.DocumentMapper;
 import com.datasync.document.repository.DocumentRepository;
 import java.util.UUID;
+import static com.datasync.security.authorization.Permission.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -27,7 +28,7 @@ public class DocumentQueryService {
         if (page < 0 || size < 1 || size > 50 || (long) page * size > Integer.MAX_VALUE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid document pagination");
         }
-        collections.requireOwnedCollection(projectId, collectionId);
+        collections.requireCollection(projectId, collectionId, DOCUMENT_READ);
         return PageResponse.from(documents.findAllByCollection_IdAndCollection_Project_IdAndDeletedFalse(
                 collectionId, projectId, PageRequest.of(page, size, DOCUMENT_ORDER)).map(DocumentMapper::toResponse));
     }

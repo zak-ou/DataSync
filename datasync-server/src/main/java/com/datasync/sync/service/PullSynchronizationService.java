@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import static com.datasync.security.authorization.Permission.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -37,7 +38,7 @@ public class PullSynchronizationService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = 15)
     public PullResponse pull(UUID projectId, PullRequest request) {
         long started = System.nanoTime();
-        projects.requireOwnedProject(projectId);
+        projects.requireSyncDevice(projectId, request.deviceId(), SYNC_PULL);
         if (!devices.existsByIdAndProjectId(request.deviceId(), projectId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Device not found");
         }

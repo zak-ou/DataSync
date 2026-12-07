@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import static com.datasync.security.authorization.Permission.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +37,7 @@ class DeviceServiceTest {
     @Mock DeviceRepository devices;
     @Mock ProjectAccessService access;
     @Mock EntityManager entities;
+    @Mock com.datasync.security.service.CurrentUserService users;
     @InjectMocks DeviceService service;
 
     private final UUID projectId = UUID.randomUUID();
@@ -54,7 +56,8 @@ class DeviceServiceTest {
 
     @Test
     void registersNormalizedDeviceForAuthenticatedOwnerAndProject() {
-        when(access.requireOwnedProject(projectId)).thenReturn(project);
+        when(access.requireAccessibleProject(projectId, DEVICE_MANAGE)).thenReturn(project);
+        when(users.requireCurrentUser()).thenReturn(owner);
         when(devices.saveAndFlush(any(Device.class))).thenAnswer(call -> {
             Device stored = call.getArgument(0);
             assertThat(stored.getProject()).isSameAs(project);
@@ -82,12 +85,12 @@ class DeviceServiceTest {
         var result = service.getDevices(projectId, 0, 20);
         assertThat(result.totalElements()).isOne();
         assertThat(result.content()).containsExactly(service.getDevice(projectId, deviceId));
-        verify(access, times(2)).requireOwnedProject(projectId);
+        verify(access, times(2)).requireAccessibleProject(projectId, DEVICE_READ);
     }
 
     @Test
     void rejectsMissingOrInaccessibleProjectBeforeAccessingDevices() {
-        when(access.requireOwnedProject(projectId))
+        when(access.requireAccessibleProject(eq(projectId), any()))
                 .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));
         assertNotFound(() -> service.registerDevice(projectId, new RegisterDeviceRequest("Tablet", DevicePlatform.WEB)));
         assertNotFound(() -> service.getDevices(projectId, 0, 20));

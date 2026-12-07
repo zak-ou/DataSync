@@ -2,6 +2,7 @@ package com.datasync.document.service;
 
 import com.datasync.document.entity.Document;
 import java.util.UUID;
+import static com.datasync.security.authorization.Permission.*;
 import org.junit.jupiter.api.Test;
 import com.datasync.collection.service.CollectionAccessService;
 import com.datasync.document.exception.*;
@@ -35,7 +36,7 @@ class DocumentMutationServiceTest {
 
     @Test
     void createsWithDefensiveCopyAndPreservesClientId() {
-        when(collections.requireOwnedCollection(project, collection)).thenReturn(parent);
+        when(collections.requireCollection(project, collection, SYNC_PUSH)).thenReturn(parent);
         when(documents.saveAndFlush(any(Document.class))).thenAnswer(call -> call.getArgument(0));
         var created = service.create(project, collection, id, data);
         data.put("stock", 99);
@@ -55,7 +56,7 @@ class DocumentMutationServiceTest {
 
     @Test
     void rejectsStaleAndDeletedDocuments() {
-        when(access.requireOwnedDocumentIncludingDeleted(project, collection, id)).thenReturn(document);
+        when(access.requireSyncDocumentIncludingDeleted(project, collection, id)).thenReturn(document);
         ReflectionTestUtils.setField(document, "version", 1L);
         assertThatThrownBy(() -> service.replace(project, collection, id, 0L, data))
                 .isInstanceOf(DocumentVersionMismatchException.class);
@@ -68,7 +69,7 @@ class DocumentMutationServiceTest {
     @Test
     void replacesDataAndSoftDeletesInTheSameCollection() {
         ReflectionTestUtils.setField(document, "version", 0L);
-        when(access.requireOwnedDocumentIncludingDeleted(project, collection, id)).thenReturn(document);
+        when(access.requireSyncDocumentIncludingDeleted(project, collection, id)).thenReturn(document);
         var replacement = data.objectNode().put("title", "New");
         service.replace(project, collection, id, 0L, replacement);
         var deleted = service.softDelete(project, collection, id, 0L);

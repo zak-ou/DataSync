@@ -2,6 +2,7 @@ package com.datasync.document.service;
 
 import com.datasync.document.entity.Document;
 import java.util.UUID;
+import static com.datasync.security.authorization.Permission.*;
 import org.junit.jupiter.api.Test;
 import com.datasync.collection.service.CollectionAccessService;
 import com.datasync.document.repository.DocumentRepository;
@@ -42,7 +43,7 @@ class DocumentQueryServiceTest {
         assertThat(result.totalElements()).isOne();
         assertThat(result.content()).containsExactly(service.getDocument(project, collection, id));
         assertThat(result.content().getFirst().id()).isEqualTo(id);
-        verify(collections).requireOwnedCollection(project, collection);
+        verify(collections).requireCollection(project, collection, DOCUMENT_READ);
     }
 
     @Test

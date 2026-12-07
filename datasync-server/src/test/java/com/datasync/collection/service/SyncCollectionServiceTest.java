@@ -11,6 +11,7 @@ import jakarta.validation.Validation;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
+import static com.datasync.security.authorization.Permission.*;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,7 +51,7 @@ class SyncCollectionServiceTest {
 
     @Test
     void createsAndMapsACollectionWithTheAuthorizedProject() {
-        when(projects.requireOwnedProject(projectId)).thenReturn(project);
+        when(projects.requireAccessibleProject(projectId, COLLECTION_MANAGE)).thenReturn(project);
         when(collections.saveAndFlush(any(SyncCollection.class))).thenAnswer(call -> {
             SyncCollection saved = call.getArgument(0);
             assertThat(saved.getProject()).isSameAs(project);
@@ -88,7 +89,7 @@ class SyncCollectionServiceTest {
     @Test
     void stopsBeforeTouchingRepositoryForAnInaccessibleProject() {
         var missing = new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found");
-        when(projects.requireOwnedProject(projectId)).thenThrow(missing);
+        when(projects.requireAccessibleProject(eq(projectId), any())).thenThrow(missing);
         assertThatThrownBy(() -> service.createCollection(projectId, request)).isSameAs(missing);
         assertThatThrownBy(() -> service.getCollections(projectId, 0, 20)).isSameAs(missing);
         verifyNoInteractions(collections);
@@ -100,7 +101,7 @@ class SyncCollectionServiceTest {
         var collection = new SyncCollection("products", project);
         ReflectionTestUtils.setField(collection, "id", collectionId);
         when(collections.findAllByProjectId(projectId, page)).thenReturn(new PageImpl<>(List.of(collection)));
-        when(access.requireOwnedCollection(projectId, collectionId)).thenReturn(collection);
+        when(access.requireCollection(projectId, collectionId, COLLECTION_READ)).thenReturn(collection);
 
         var result = service.getCollections(projectId, 0, 20);
         assertThat(result.totalElements()).isOne();
