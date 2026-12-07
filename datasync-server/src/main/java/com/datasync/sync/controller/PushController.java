@@ -20,6 +20,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
+@SecurityRequirement(name = "apiKeyAuth")
+@SecurityRequirement(name = "deviceAuth")
 public class PushController {
     private static final String REQUEST_EXAMPLE = """
             {"deviceId":"10000000-0000-4000-8000-000000000001","operations":[

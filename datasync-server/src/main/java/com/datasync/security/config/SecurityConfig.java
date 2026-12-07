@@ -3,6 +3,15 @@ package com.datasync.security.config;
 import com.datasync.common.exception.SecurityErrors;
 import com.datasync.security.service.CustomUserDetailsService;
 import java.util.List;
+import java.time.Clock;
+import com.datasync.security.credential.ApplicationCredentialFilter;
+import com.datasync.security.credential.CredentialAuthenticationProvider;
+import com.datasync.security.credential.SecurityRateLimitFilter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -51,17 +60,25 @@ public class SecurityConfig {
     @Bean
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     SecurityFilterChain apiSecurity(HttpSecurity http, SecurityErrors errors, Environment environment,
-            JwtAuthenticationConverter converter,
+            JwtAuthenticationConverter converter, CredentialAuthenticationProvider credentials, Clock clock,
+            @Value("${datasync.security.rate-limit.per-minute:120}") int rateLimit,
             @Value("${datasync.security.cors.allowed-origins:}") List<String> origins) throws Exception {
         var cors = new CorsConfiguration();
         cors.setAllowedOrigins(origins);
-        cors.setAllowedMethods(List.of("GET", "POST", "PATCH"));
-        cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        cors.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE"));
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-API-Key"));
         cors.setAllowCredentials(false);
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors);
 
-        return http.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        if (environment.acceptsProfiles(Profiles.of("prod"))) {
+            http.requiresChannel(channel -> channel.anyRequest().requiresSecure());
+        }
+
+        return http.addFilterBefore(new ApplicationCredentialFilter(new ProviderManager(credentials), errors),
+                    BearerTokenAuthenticationFilter.class)
+                .addFilterBefore(new SecurityRateLimitFilter(clock, rateLimit), ApplicationCredentialFilter.class)
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(AbstractHttpConfigurer::disable)
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(c -> c.configurationSource(source))
@@ -74,31 +91,59 @@ public class SecurityConfig {
                         .accessDeniedHandler(errors::denied)
                         .jwt(j -> j.jwtAuthenticationConverter(converter)))
                 .authorizeHttpRequests(a -> {
+                    AuthorizationManager<RequestAuthorizationContext> platform = (authentication, context) ->
+                            new AuthorizationDecision(authentication.get() instanceof JwtAuthenticationToken jwt
+                                    && jwt.isAuthenticated());
+                    a.requestMatchers(HttpMethod.GET, "/api/v1/projects/{projectId}/sync/pull").authenticated()
+                            .requestMatchers(HttpMethod.POST, "/api/v1/projects/{projectId}/sync/push",
+                                    "/api/v1/projects/{projectId}/devices/{deviceId}/credentials").authenticated()
+                            .requestMatchers(HttpMethod.GET, "/api/v1/organizations",
+                                    "/api/v1/organizations/{organizationId}",
+                                    "/api/v1/organizations/{organizationId}/members",
+                                    "/api/v1/organizations/{organizationId}/invitations",
+                                    "/api/v1/organizations/{organizationId}/projects",
+                                    "/api/v1/organizations/{organizationId}/audit-events",
+                                    "/api/v1/projects/{projectId}/api-keys",
+                                    "/api/v1/projects/{projectId}/devices/{deviceId}/credentials").access(platform)
+                            .requestMatchers(HttpMethod.POST, "/api/v1/organizations",
+                                    "/api/v1/organizations/{organizationId}/transfer-ownership",
+                                    "/api/v1/organizations/{organizationId}/invitations",
+                                    "/api/v1/organizations/{organizationId}/invitations/{invitationId}/revoke",
+                                    "/api/v1/organizations/invitations/accept",
+                                    "/api/v1/organizations/{organizationId}/projects",
+                                    "/api/v1/projects/{projectId}/api-keys",
+                                    "/api/v1/projects/{projectId}/api-keys/{keyId}/revoke",
+                                    "/api/v1/projects/{projectId}/devices/{deviceId}/credentials/{credentialId}/revoke")
+                            .access(platform)
+                            .requestMatchers(HttpMethod.PATCH, "/api/v1/organizations/{organizationId}").access(platform)
+                            .requestMatchers(HttpMethod.PATCH, "/api/v1/organizations/{organizationId}/members/{memberId}")
+                            .access(platform)
+                            .requestMatchers(HttpMethod.DELETE, "/api/v1/organizations/{organizationId}/members/{memberId}")
+                            .access(platform);
                     a.requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
                             .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/v1/auth/me", "/api/v1/projects",
-                                    "/api/v1/projects/{projectId}", "/api/v1/projects/{projectId}/sync/pull").authenticated()
-                            .requestMatchers(HttpMethod.POST, "/api/v1/projects").authenticated()
-                            .requestMatchers(HttpMethod.PATCH, "/api/v1/projects/{projectId}").authenticated()
+                                    "/api/v1/projects/{projectId}").access(platform)
+                            .requestMatchers(HttpMethod.POST, "/api/v1/projects").access(platform)
+                            .requestMatchers(HttpMethod.PATCH, "/api/v1/projects/{projectId}").access(platform)
                             .requestMatchers(HttpMethod.PATCH,
-                                    "/api/v1/projects/{projectId}/collections/{collectionId}/conflict-strategy").authenticated()
+                                    "/api/v1/projects/{projectId}/collections/{collectionId}/conflict-strategy").access(platform)
                             .requestMatchers(HttpMethod.GET, "/api/v1/projects/{projectId}/conflicts",
-                                    "/api/v1/projects/{projectId}/conflicts/{conflictId}").authenticated()
+                                    "/api/v1/projects/{projectId}/conflicts/{conflictId}").access(platform)
                             .requestMatchers(HttpMethod.POST, "/api/v1/projects/{projectId}/conflicts/{conflictId}/resolve",
-                                    "/api/v1/projects/{projectId}/conflicts/{conflictId}/dismiss").authenticated()
+                                    "/api/v1/projects/{projectId}/conflicts/{conflictId}/dismiss").access(platform)
                             .requestMatchers(HttpMethod.GET, "/api/v1/projects/{projectId}/devices",
-                                    "/api/v1/projects/{projectId}/devices/{deviceId}").authenticated()
-                            .requestMatchers(HttpMethod.POST, "/api/v1/projects/{projectId}/devices").authenticated()
+                                    "/api/v1/projects/{projectId}/devices/{deviceId}").access(platform)
+                            .requestMatchers(HttpMethod.POST, "/api/v1/projects/{projectId}/devices").access(platform)
                             .requestMatchers(HttpMethod.PATCH,
-                                    "/api/v1/projects/{projectId}/devices/{deviceId}").authenticated()
+                                    "/api/v1/projects/{projectId}/devices/{deviceId}").access(platform)
                             .requestMatchers(HttpMethod.GET, "/api/v1/projects/{projectId}/collections",
-                                    "/api/v1/projects/{projectId}/collections/{collectionId}").authenticated()
-                            .requestMatchers(HttpMethod.POST, "/api/v1/projects/{projectId}/collections",
-                                    "/api/v1/projects/{projectId}/sync/push").authenticated()
+                                    "/api/v1/projects/{projectId}/collections/{collectionId}").access(platform)
+                            .requestMatchers(HttpMethod.POST, "/api/v1/projects/{projectId}/collections").access(platform)
                             .requestMatchers(HttpMethod.GET,
                                     "/api/v1/projects/{projectId}/collections/{collectionId}/documents",
                                     "/api/v1/projects/{projectId}/collections/{collectionId}/documents/{documentId}")
-                            .authenticated();
+                            .access(platform);
                     if (environment.acceptsProfiles(Profiles.of("dev"))) {
                         a.requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs", "/v3/api-docs/**").permitAll();

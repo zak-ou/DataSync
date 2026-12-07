@@ -14,6 +14,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.stereotype.Component;
 
+@lombok.extern.slf4j.Slf4j
 @Component
 @RequiredArgsConstructor
 public class SecurityErrors {
@@ -21,6 +22,7 @@ public class SecurityErrors {
 
     public void unauthenticated(HttpServletRequest request, HttpServletResponse response,
             AuthenticationException failure) throws IOException {
+        log.warn("HTTP authentication rejected method={}", request.getMethod());
         String code = failure instanceof OAuth2AuthenticationException oauth ? oauth.getError().getErrorCode() : "";
         if ("invalid_request".equals(code)) {
             response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_request\"");
@@ -29,11 +31,12 @@ public class SecurityErrors {
         }
         response.setHeader(HttpHeaders.WWW_AUTHENTICATE,
                 "invalid_token".equals(code) ? "Bearer error=\"invalid_token\"" : "Bearer");
-        write(response, HttpStatus.UNAUTHORIZED, "A valid bearer token is required");
+        write(response, HttpStatus.UNAUTHORIZED, "A valid credential is required");
     }
 
     public void denied(HttpServletRequest request, HttpServletResponse response,
             AccessDeniedException failure) throws IOException {
+        log.warn("HTTP authorization denied method={}", request.getMethod());
         response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"insufficient_scope\"");
         write(response, HttpStatus.FORBIDDEN, "Access denied");
     }

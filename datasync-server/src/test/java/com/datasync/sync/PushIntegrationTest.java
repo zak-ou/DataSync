@@ -280,7 +280,7 @@ class PushIntegrationTest {
     }
 
     @Test
-    void rejectsReuseAcrossDevicesAndCollectionsAndChecksOwnershipAgain() throws Exception {
+    void rejectsReuseAcrossDevicesAndCollectionsAndChecksMembershipAgain() throws Exception {
         Scope scope = scope(account());
         String path = "/api/v1/projects/" + scope.project();
         UUID device = id(apiPost(path + "/devices", scope.token(),
@@ -293,8 +293,24 @@ class PushIntegrationTest {
         assertError(result(push(otherDevice, original), 0), "REJECTED", "IDEMPOTENCY_KEY_REUSED");
         assertError(result(push(scope, original.deepCopy().put("collectionId", collection.toString())), 0),
                 "REJECTED", "IDEMPOTENCY_KEY_REUSED");
-        jdbc.update("update projects set owner_id = ? where id = ?",
-                UUID.fromString(decoder.decode(account()).getSubject()), scope.project());
+        String successorToken = account();
+        UUID successor = UUID.fromString(decoder.decode(successorToken).getSubject());
+        UUID organization = jdbc.queryForObject("select organization_id from projects where id=?", UUID.class, scope.project());
+        UUID membership = jdbc.queryForObject("""
+                select id from organization_members where organization_id=? and role='OWNER'
+                """, UUID.class, organization);
+        jdbc.update("insert into organization_members(organization_id,user_id,role) values (?,?,'ADMIN')",
+                organization, successor);
+        jdbc.update("update projects set owner_id = ? where id = ?", successor, scope.project());
+        send(scope, body(scope, original)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.replayedOperations").value(1));
+        String organizationPath = "/api/v1/organizations/" + organization;
+        mvc.perform(post(organizationPath + "/transfer-ownership")
+                .header("Authorization", "Bearer " + scope.token()).contentType(APPLICATION_JSON)
+                .content(json.createObjectNode().put("newOwnerUserId", successor.toString()).toString()))
+                .andExpect(status().isNoContent());
+        mvc.perform(delete(organizationPath + "/members/" + membership)
+                .header("Authorization", "Bearer " + successorToken)).andExpect(status().isNoContent());
         send(scope, body(scope, original)).andExpect(status().isNotFound());
     }
 

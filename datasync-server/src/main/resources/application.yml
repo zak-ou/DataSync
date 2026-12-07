@@ -33,6 +33,10 @@ management:
 
 datasync:
   security:
+    credentials:
+      max-validity-days: ${SECURITY_CREDENTIAL_MAX_VALIDITY_DAYS:365}
+    rate-limit:
+      per-minute: ${SECURITY_RATE_LIMIT_PER_MINUTE:120}
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS:}
     jwt:

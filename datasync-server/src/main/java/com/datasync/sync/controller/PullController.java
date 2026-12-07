@@ -28,6 +28,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
+@SecurityRequirement(name = "apiKeyAuth")
+@SecurityRequirement(name = "deviceAuth")
 public class PullController {
     private static final String EMPTY = """
             {"projectId":"10000000-0000-4000-8000-000000000001","cursor":12,
