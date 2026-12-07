@@ -183,6 +183,8 @@ class PushIntegrationTest {
                         """, Long.class)).isEqualTo(2));
                 assertThat(cursor(scope)).isZero();
                 assertThat(changes.findFirstByProjectIdOrderByCursorDesc(scope.project())).isEmpty();
+                pull(scope, scope.device().toString(), "0", "1").andExpect(status().isOk())
+                        .andExpect(jsonPath("$.count").value(0));
                 seed(other, 3);
                 assertThat(cursor(other)).isOne();
             } finally {
@@ -198,6 +200,8 @@ class PushIntegrationTest {
         var tail = changes.findByProjectIdAndCursorGreaterThanOrderByCursorAsc(scope.project(), 1L, page);
         assertThat(tail.getContent().getFirst().getCursor()).isEqualTo(2);
         assertThat(tail.hasNext()).isFalse();
+        pull(scope, scope.device().toString(), "1", "1").andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextCursor").value(2));
     }
 
     private long cursor(Scope scope) {
@@ -440,7 +444,7 @@ class PushIntegrationTest {
     }
 
     @Test
-    void checksJwtAndLeavesPullClosed() throws Exception {
+    void checksJwtOnPushAndPull() throws Exception {
         Scope scope = scope(account());
         var create = operation(scope, UUID.randomUUID(), "CREATE", null, data(1));
         String body = body(scope, create);
@@ -454,7 +458,7 @@ class PushIntegrationTest {
                     .andExpect(status().isUnauthorized());
         }
         mvc.perform(get("/api/v1/projects/" + scope.project() + "/sync/pull")
-                .header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
+                .header("Authorization", "Bearer " + token)).andExpect(status().isBadRequest());
         assertThat(documents.existsById(id(create, "documentId"))).isFalse();
     }
 
@@ -480,6 +484,99 @@ class PushIntegrationTest {
         var parserDeep = "{\"deviceId\":\"" + scope.device() + "\",\"operations\":["
                 + "[".repeat(165) + "0" + "]".repeat(165) + "]}";
         send(scope, parserDeep).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void pullPaginatesSnapshotsAndTombstonesAndRepeatsWithoutChangingLastSync() throws Exception {
+        Scope scope = scope(account());
+        var empty = read(pull(scope, scope.device().toString(), "0", "1").andExpect(status().isOk()));
+        assertThat(empty.path("count").asInt()).isZero();
+        UUID doc = seed(scope, 1);
+        assertApplied(result(push(scope, operation(scope, doc, "UPDATE", 0L, data(2))), 0), 1);
+        assertApplied(result(push(scope, operation(scope, doc, "DELETE", 1L, null)), 0), 2);
+        var before = jdbc.queryForMap("select last_sync_at from devices where id = ?", scope.device());
+        UUID secondDevice = id(apiPost("/api/v1/projects/" + scope.project() + "/devices", scope.token(),
+                Map.of("name", "Second scanner", "platform", "ANDROID"), 201), "id");
+        var first = read(pull(scope, scope.device().toString(), null, "2").andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store")));
+        assertThat(first.path("nextCursor").asLong()).isEqualTo(2);
+        assertThat(first.path("hasMore").asBoolean()).isTrue();
+        assertThat(first.path("count").asInt()).isEqualTo(2);
+        assertThat(first.path("changes").get(0).path("snapshot")).isEqualTo(data(1));
+        assertThat(first.path("changes").get(1).path("snapshot")).isEqualTo(data(2));
+        assertThat(read(pull(scope, scope.device().toString(), "0", "2").andExpect(status().isOk()))).isEqualTo(first);
+        assertThat(read(pull(scope, secondDevice.toString(), "0", "2").andExpect(status().isOk()))).isEqualTo(first);
+        var last = read(pull(scope, scope.device().toString(), "2", null).andExpect(status().isOk()));
+        assertThat(last.path("nextCursor").asLong()).isEqualTo(3);
+        assertThat(last.path("hasMore").asBoolean()).isFalse();
+        assertThat(last.path("changes").get(0).path("snapshot").isNull()).isTrue();
+        assertThat(last.path("changes").get(0).path("operationType").asText()).isEqualTo("DELETE");
+        pull(scope, scope.device().toString(), "3", "1").andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextCursor").value(3)).andExpect(jsonPath("$.count").value(0));
+        assertThat(jdbc.queryForMap("select last_sync_at from devices where id = ?", scope.device())).isEqualTo(before);
+    }
+
+    @Test
+    void pullValidatesIdentityDeviceAndCursorBeforeReturningAnyData() throws Exception {
+        Scope scope = scope(account());
+        Scope other = scope(account());
+        seed(other, 1);
+        String device = scope.device().toString();
+        for (String invalid : List.of("-1", "9223372036854775808", "", "text")) {
+            pull(scope, device, invalid, "1").andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_CURSOR"));
+        }
+        for (String invalid : List.of("0", "501", "", "99999999999")) {
+            pull(scope, device, "0", invalid).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_PULL_LIMIT"));
+        }
+        pull(scope, null, null, null).andExpect(status().isBadRequest());
+        pull(scope, other.device().toString(), "0", "1").andExpect(status().isNotFound());
+        pull(new Scope(scope.token(), other.project(), other.device(), other.collection()),
+                other.device().toString(), "0", "1").andExpect(status().isNotFound());
+        pull(new Scope(null, scope.project(), scope.device(), scope.collection()), device, "0", "1")
+                .andExpect(status().isUnauthorized());
+        pull(scope, device, "1", "1").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("CURSOR_AHEAD_OF_SERVER"));
+    }
+
+    @Test
+    void pullReturnsOnlyAByteBoundedPrefixAndContinuesWithoutLosingChanges() throws Exception {
+        Scope scope = scope(account());
+        String payload = json.createObjectNode().put("description", "x".repeat(250_000)).toString();
+        jdbc.update("""
+                insert into change_log(id, cursor, project_id, collection_id, document_id,
+                    operation_type, snapshot, version, created_at)
+                select gen_random_uuid(), n, ?, ?, gen_random_uuid(), 'CREATE', cast(? as jsonb), 0, now()
+                from generate_series(1,20) n
+                """, scope.project(), scope.collection(), payload);
+        jdbc.update("update project_sync_state set last_cursor=20 where project_id=?", scope.project());
+        String device = scope.device().toString();
+        var first = read(pull(scope, device, "0", "500").andExpect(status().isOk()));
+        assertThat(first.path("count").asInt()).isEqualTo(16);
+        assertThat(first.path("nextCursor").asLong()).isEqualTo(16);
+        assertThat(first.path("hasMore").asBoolean()).isTrue();
+        var rest = read(pull(scope, device, "16", "500").andExpect(status().isOk()));
+        assertThat(rest.path("count").asInt()).isEqualTo(4);
+        assertThat(rest.path("nextCursor").asLong()).isEqualTo(20);
+        assertThat(rest.path("hasMore").asBoolean()).isFalse();
+    }
+
+    private ResultActions pull(Scope scope, String device, String cursor, String limit) throws Exception {
+        var request = get("/api/v1/projects/" + scope.project() + "/sync/pull");
+        if (scope.token() != null) {
+            request.header("Authorization", "Bearer " + scope.token());
+        }
+        if (device != null) {
+            request.param("deviceId", device);
+        }
+        if (cursor != null) {
+            request.param("cursor", cursor);
+        }
+        if (limit != null) {
+            request.param("limit", limit);
+        }
+        return mvc.perform(request);
     }
 
     private List<JsonNode> blockedPair(String gateSql, String query, Callable<JsonNode> firstWork,

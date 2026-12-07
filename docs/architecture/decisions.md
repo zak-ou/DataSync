@@ -88,3 +88,7 @@ Le format de résultat utilise des colonnes explicites, notamment current_versio
 ## ADR-013 · Journal transactionnel avec curseur par projet
 
 V9 initialise un compteur par projet et ajoute un état de départ au journal à partir des documents existants. La transaction Push attribue le curseur par incrément de la ligne du projet après flush documentaire. Elle valide ensuite ensemble le snapshot ou tombstone, le résultat et la mutation. Le verrou de ligne maintient l'ordre de visibilité par curseur. Un rollback annule aussi l'incrément.
+
+## ADR-014 · Pull par position dans un journal de projet
+
+Pull vérifie le propriétaire et l'appareil, puis lit le compteur et un préfixe borné du journal dans une transaction REPEATABLE READ en lecture seule. La position reste côté client. Le GET ne met à jour ni le compteur ni l'appareil. Le client enregistre le dernier curseur effectivement appliqué avec les changements locaux.

@@ -1,0 +1,112 @@
+@baseUrl = http://localhost:8080
+@email = demo@example.invalid
+@password = replace-with-local-demo-password
+@token = {{login.response.body.$.accessToken}}
+@project = {{createProject.response.body.$.id}}
+@device = {{registerReader.response.body.$.id}}
+@writer = {{registerWriter.response.body.$.id}}
+@collection = {{createCollection.response.body.$.id}}
+@document = 30000000-0000-4000-8000-000000000001
+
+### Login d'un compte de démonstration existant
+# @name login
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email":"{{email}}","password":"{{password}}"}
+
+### Projet
+# @name createProject
+POST {{baseUrl}}/api/v1/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name":"Démo Pull"}
+
+### Appareil qui écrit
+# @name registerWriter
+POST {{baseUrl}}/api/v1/projects/{{project}}/devices
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name":"Scanner A","platform":"ANDROID"}
+
+### Appareil qui lit
+# @name registerReader
+POST {{baseUrl}}/api/v1/projects/{{project}}/devices
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name":"Scanner B","platform":"ANDROID"}
+
+### Collection
+# @name createCollection
+POST {{baseUrl}}/api/v1/projects/{{project}}/collections
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name":"products"}
+
+### CREATE
+# Choisir un nouvel UUID de document et de nouveaux operationId pour chaque démo indépendante.
+POST {{baseUrl}}/api/v1/projects/{{project}}/sync/push
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"deviceId":"{{writer}}","operations":[{"operationId":"40000000-0000-4000-8000-000000000001","collectionId":"{{collection}}","documentId":"{{document}}","type":"CREATE","data":{"stock":8}}]}
+
+### Synchronisation initiale et première page
+# @name initial
+GET {{baseUrl}}/api/v1/projects/{{project}}/sync/pull?deviceId={{device}}&limit=2
+Authorization: Bearer {{token}}
+
+### UPDATE
+POST {{baseUrl}}/api/v1/projects/{{project}}/sync/push
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"deviceId":"{{writer}}","operations":[{"operationId":"40000000-0000-4000-8000-000000000002","collectionId":"{{collection}}","documentId":"{{document}}","type":"UPDATE","baseVersion":0,"data":{"stock":7}}]}
+
+### Page suivante après application durable
+# @name incremental
+GET {{baseUrl}}/api/v1/projects/{{project}}/sync/pull?deviceId={{device}}&cursor={{initial.response.body.$.nextCursor}}&limit=2
+Authorization: Bearer {{token}}
+
+### DELETE
+POST {{baseUrl}}/api/v1/projects/{{project}}/sync/push
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"deviceId":"{{writer}}","operations":[{"operationId":"40000000-0000-4000-8000-000000000003","collectionId":"{{collection}}","documentId":"{{document}}","type":"DELETE","baseVersion":1}]}
+
+### Tombstone
+# @name tombstone
+GET {{baseUrl}}/api/v1/projects/{{project}}/sync/pull?deviceId={{device}}&cursor={{incremental.response.body.$.nextCursor}}
+Authorization: Bearer {{token}}
+
+### Flux à jour
+GET {{baseUrl}}/api/v1/projects/{{project}}/sync/pull?deviceId={{device}}&cursor={{tombstone.response.body.$.nextCursor}}
+Authorization: Bearer {{token}}
+
+### Première page du flux complet, hasMore true
+GET {{baseUrl}}/api/v1/projects/{{project}}/sync/pull?deviceId={{device}}&cursor=0&limit=1
+Authorization: Bearer {{token}}
+
+### Reprendre la même page si l'application locale a échoué
+GET {{baseUrl}}/api/v1/projects/{{project}}/sync/pull?deviceId={{device}}&cursor=0&limit=2
+Authorization: Bearer {{token}}
+
+### Curseur en avance
+GET {{baseUrl}}/api/v1/projects/{{project}}/sync/pull?deviceId={{device}}&cursor=9223372036854775807
+Authorization: Bearer {{token}}
+
+### Limite invalide
+GET {{baseUrl}}/api/v1/projects/{{project}}/sync/pull?deviceId={{device}}&limit=501
+Authorization: Bearer {{token}}
+
+### Appareil absent du projet
+GET {{baseUrl}}/api/v1/projects/{{project}}/sync/pull?deviceId=20000000-0000-4000-8000-000000000002
+Authorization: Bearer {{token}}
+
+### Sans JWT
+GET {{baseUrl}}/api/v1/projects/{{project}}/sync/pull?deviceId={{device}}

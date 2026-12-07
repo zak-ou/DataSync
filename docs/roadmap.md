@@ -1,6 +1,6 @@
 # Roadmap du backend
 
-Les phases 1 à 12 sont validées dans leur périmètre. La prochaine phase prévue concerne Pull Synchronization.
+Les phases 1 à 13 sont validées dans leur périmètre. La prochaine phase prévue concerne Conflict Resolution.
 
 1. Initialisation du projet — validée avec PostgreSQL et Actuator.
 2. Modélisation des données et entités JPA — compilation et tests unitaires validés. Voir le [rapport](reports/phase-02-data-modeling.md).
@@ -14,7 +14,7 @@ Les phases 1 à 12 sont validées dans leur périmètre. La prochaine phase pré
 10. Push Synchronization — validée avec 123 tests et des vérifications HTTP. Voir le [rapport](reports/phase-10-push-synchronization.md).
 11. Idempotency — validée avec 133 tests et un rejeu HTTP après redémarrage. Voir le [rapport](reports/phase-11-idempotency.md).
 12. ChangeLog — validée avec 138 tests, migration de données et vérification après redémarrage. Voir le [rapport](reports/phase-12-changelog.md).
-13. Pull Synchronization
+13. Pull Synchronization — validée avec 144 tests et des vérifications HTTP, dont une lecture du bootstrap et un essai sur 10 000 événements. Voir le [rapport](reports/phase-13-pull-synchronization.md).
 14. Conflict Resolution
 15. Multi-tenancy
 16. Monitoring et observabilité
