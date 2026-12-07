@@ -92,3 +92,7 @@ V9 initialise un compteur par projet et ajoute un état de départ au journal à
 ## ADR-014 · Pull par position dans un journal de projet
 
 Pull vérifie le propriétaire et l'appareil, puis lit le compteur et un préfixe borné du journal dans une transaction REPEATABLE READ en lecture seule. La position reste côté client. Le GET ne met à jour ni le compteur ni l'appareil. Le client enregistre le dernier curseur effectivement appliqué avec les changements locaux.
+
+## ADR-015 · Conflits versionnés par collection
+
+MANUAL est la stratégie initiale. Le moteur lit les versions sous verrou et applique une décision dans la transaction de réservation et de journalisation. L'audit Push conserve les métadonnées initiales séparément de l'état courant du conflit. Une résolution manuelle a son propre identifiant unique et une empreinte canonique. Les tombstones restent protégés contre la résurrection.

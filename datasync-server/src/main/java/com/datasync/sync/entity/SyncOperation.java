@@ -1,5 +1,6 @@
 package com.datasync.sync.entity;
 
+import com.datasync.conflict.ConflictPushResult;
 import com.datasync.collection.entity.SyncCollection;
 import com.datasync.device.entity.Device;
 import com.datasync.project.entity.Project;
@@ -73,6 +74,14 @@ public class SyncOperation implements Persistable<UUID> {
 
     @Column(name = "current_version")
     private Long currentVersion;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "conflict_result", columnDefinition = "jsonb")
+    private ConflictPushResult conflictResult;
+
+    public void storeConflictResult(ConflictPushResult result) {
+        conflictResult = result;
+    }
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 16)

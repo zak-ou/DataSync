@@ -8,6 +8,6 @@ public final class SyncCollectionMapper {
 
     public static CollectionResponse toResponse(SyncCollection collection) {
         return new CollectionResponse(collection.getId(), collection.getProject().getId(), collection.getName(),
-                collection.getCreatedAt(), collection.getUpdatedAt());
+                collection.getCreatedAt(), collection.getUpdatedAt(), collection.getConflictResolutionStrategy());
     }
 }

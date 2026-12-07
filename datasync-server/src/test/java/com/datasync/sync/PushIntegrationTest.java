@@ -126,7 +126,7 @@ class PushIntegrationTest {
         assertThat(documents.findById(existing).orElseThrow().getData()).isEqualTo(data(3));
         assertApplied(result(push(scope, operation(scope, existing, "DELETE", 0L, null)), 0), 1);
         assertError(result(push(scope, operation(scope, existing, "UPDATE", 1L, data(2))), 0),
-                "REJECTED", "DOCUMENT_DELETED");
+                "CONFLICT", "DOCUMENT_DELETED");
     }
 
     @Test
@@ -137,7 +137,7 @@ class PushIntegrationTest {
         var noOp = operation(scope, doc, "UPDATE", 0L, data(1));
         assertApplied(result(push(scope, noOp), 0), 0);
         assertError(result(push(scope, operation(scope, doc, "UPDATE", 9L, data(2))), 0),
-                "CONFLICT", "VERSION_MISMATCH");
+                "REJECTED", "INVALID_BASE_VERSION");
         assertError(result(push(scope, operation(scope, UUID.randomUUID(), "DELETE", 0L, null)), 0),
                 "REJECTED", "DOCUMENT_NOT_FOUND");
         assertThat(cursor(scope)).isOne();
@@ -267,16 +267,16 @@ class PushIntegrationTest {
         assertError(result(push(scope, rejected), 0), "REJECTED", "DOCUMENT_NOT_FOUND");
         var create = operation(scope, doc, "CREATE", null, data(1));
         assertApplied(result(push(scope, create), 0), 0);
-        var conflict = operation(scope, doc, "UPDATE", 8L, data(2));
-        assertThat(result(push(scope, conflict), 0).path("currentVersion").longValue()).isZero();
         assertApplied(result(push(scope, operation(scope, doc, "UPDATE", 0L, data(3))), 0), 1);
+        var conflict = operation(scope, doc, "UPDATE", 0L, data(2));
+        assertThat(result(push(scope, conflict), 0).path("currentVersion").longValue()).isOne();
         assertApplied(result(push(scope, operation(scope, doc, "UPDATE", 1L, data(4))), 0), 2);
 
         var replay = push(scope, rejected, conflict);
         assertThat(replay.path("replayedOperations").intValue()).isEqualTo(2);
         assertError(result(replay, 0), "REJECTED", "DOCUMENT_NOT_FOUND");
         assertError(result(replay, 1), "CONFLICT", "VERSION_MISMATCH");
-        assertThat(result(replay, 1).get("currentVersion").longValue()).isZero();
+        assertThat(result(replay, 1).get("currentVersion").longValue()).isOne();
     }
 
     @Test
@@ -395,7 +395,9 @@ class PushIntegrationTest {
         var first = operation(scope, UUID.randomUUID(), "CREATE", null, data(1));
         var broken = operation(scope, UUID.randomUUID(), "CREATE", null, data(2));
         var last = operation(scope, UUID.randomUUID(), "CREATE", null, data(3));
-        var conflict = operation(scope, seed(scope, 4), "UPDATE", 8L, data(5));
+        var conflictDocument = seed(scope, 4);
+        assertApplied(result(push(scope, operation(scope, conflictDocument, "UPDATE", 0L, data(6))), 0), 1);
+        var conflict = operation(scope, conflictDocument, "UPDATE", 0L, data(5));
         jdbc.execute("alter table sync_operations add constraint test_push_fail_completion check (id <> '"
                 + id(broken, "operationId") + "' or status <> 'APPLIED')");
         try {
@@ -577,6 +579,151 @@ class PushIntegrationTest {
             request.param("limit", limit);
         }
         return mvc.perform(request);
+    }
+
+    @Test
+    void manualResolutionIsIdempotentAndPushReplayKeepsPendingHistory() throws Exception {
+        Scope scope = scope(account());
+        UUID doc = seed(scope, 1);
+        assertApplied(result(push(scope, operation(scope, doc, "UPDATE", 0L, data(2))), 0), 1);
+        var pending = operation(scope, doc, "UPDATE", 0L, data(3));
+        var first = result(push(scope, pending), 0);
+        assertError(first, "CONFLICT", "VERSION_MISMATCH");
+        String path = conflictPath(scope) + "/" + id(first, "conflictId");
+        mvc.perform(get(conflictPath(scope)).param("status", "PENDING").header("Authorization", "Bearer " + scope.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].serverSnapshot").doesNotExist());
+        mvc.perform(get(path).header("Authorization", "Bearer " + scope.token()))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.baseSnapshot.stock").value(1))
+                .andExpect(jsonPath("$.serverSnapshot.stock").value(2));
+        var request = json.createObjectNode().put("resolutionId", UUID.randomUUID().toString())
+                .put("decision", "USE_CUSTOM").put("expectedServerVersion", 0L);
+        request.set("resolvedData", data(4));
+        resolve(scope, path, request).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("RESOLUTION_STALE"));
+        request.put("expectedServerVersion", 1L);
+        var result = read(resolve(scope, path, request).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("MANUALLY_RESOLVED"))
+                .andExpect(jsonPath("$.resolvedVersion").value(2)));
+        assertThat(read(resolve(scope, path, request).andExpect(status().isOk()))).isEqualTo(result);
+        request.set("resolvedData", data(5));
+        resolve(scope, path, request).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("RESOLUTION_ID_REUSED"));
+        assertThat(cursor(scope)).isEqualTo(3);
+        var replay = result(push(scope, pending), 0);
+        assertThat(replay.path("replayed").asBoolean()).isTrue();
+        assertThat(replay.path("resolution").path("status").asText()).isEqualTo("PENDING");
+        assertThat(replay.path("conflictId")).isEqualTo(first.path("conflictId"));
+        Scope other = scope(account());
+        mvc.perform(get(path).header("Authorization", "Bearer " + other.token())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void configuredStrategiesMergeDiscardAndApplyUpdatesWithoutExtraReplays() throws Exception {
+        Scope scope = scope(account());
+        UUID doc = seed(scope, 1);
+        assertApplied(result(push(scope, operation(scope, doc, "UPDATE", 0L, data(2))), 0), 1);
+        setStrategy(scope, "SERVER_WINS");
+        var discarded = result(push(scope, operation(scope, doc, "UPDATE", 0L, data(9))), 0);
+        assertError(discarded, "CONFLICT", "VERSION_MISMATCH");
+        assertThat(discarded.path("resolution").path("decision").asText()).isEqualTo("KEEP_SERVER");
+        assertThat(cursor(scope)).isEqualTo(2);
+
+        setStrategy(scope, "FIELD_LEVEL_MERGE");
+        var merge = operation(scope, doc, "UPDATE", 0L, data(1).put("name", "key"));
+        var merged = result(push(scope, merge), 0);
+        assertApplied(merged, 2);
+        assertThat(merged.path("resolution").path("decision").asText()).isEqualTo("APPLY_MERGED");
+        assertThat(documents.findById(doc).orElseThrow().getData()).isEqualTo(data(2).put("name", "key"));
+        assertThat(result(push(scope, merge), 0).path("replayed").asBoolean()).isTrue();
+        assertThat(cursor(scope)).isEqualTo(3);
+        for (String strategy : List.of("CLIENT_WINS", "LAST_WRITE_WINS")) {
+            setStrategy(scope, strategy);
+            var applied = result(push(scope, operation(scope, doc, "UPDATE", 0L, data((int) cursor(scope) + 2))), 0);
+            assertThat(applied.path("resolution").path("decision").asText()).isEqualTo("APPLY_CLIENT");
+        }
+        assertThat(cursor(scope)).isEqualTo(5);
+    }
+
+    @Test
+    void deleteConflictCanBeDismissedAndMissingHistoryRequiresReview() throws Exception {
+        Scope scope = scope(account());
+        UUID doc = seed(scope, 1);
+        assertApplied(result(push(scope, operation(scope, doc, "UPDATE", 0L, data(2))), 0), 1);
+        setStrategy(scope, "CLIENT_WINS");
+        var delete = result(push(scope, operation(scope, doc, "DELETE", 0L, null)), 0);
+        assertThat(delete.path("resolution").path("decision").asText()).isEqualTo("REQUIRE_MANUAL");
+        String path = conflictPath(scope) + "/" + id(delete, "conflictId") + "/dismiss";
+        for (int n = 0; n < 2; n++) {
+            mvc.perform(post(path).header("Authorization", "Bearer " + scope.token()).contentType(APPLICATION_JSON)
+                    .content("{\"reason\":\"Keep the latest revision\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DISMISSED"));
+        }
+        assertThat(documents.findById(doc).orElseThrow().isDeleted()).isFalse();
+        setStrategy(scope, "FIELD_LEVEL_MERGE");
+        jdbc.update("delete from change_log where project_id=? and document_id=? and version=0", scope.project(), doc);
+        var unresolved = result(push(scope, operation(scope, doc, "UPDATE", 0L, data(4))), 0);
+        assertError(unresolved, "CONFLICT", "BASE_SNAPSHOT_UNAVAILABLE");
+        assertThat(unresolved.path("resolution").path("status").asText()).isEqualTo("PENDING");
+        assertThat(cursor(scope)).isEqualTo(2);
+    }
+
+    @Test
+    void concurrentManualResolutionsCommitExactlyOneDecision() throws Exception {
+        Scope scope = scope(account());
+        UUID doc = seed(scope, 1);
+        assertApplied(result(push(scope, operation(scope, doc, "UPDATE", 0L, data(2))), 0), 1);
+        var pending = result(push(scope, operation(scope, doc, "UPDATE", 0L, data(3))), 0);
+        String path = conflictPath(scope) + "/" + id(pending, "conflictId");
+        var first = json.createObjectNode().put("resolutionId", UUID.randomUUID().toString())
+                .put("decision", "USE_CLIENT").put("expectedServerVersion", 1L);
+        var second = first.deepCopy().put("resolutionId", UUID.randomUUID().toString());
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var a = pool.submit(() -> resolve(scope, path, first).andReturn().getResponse().getStatus());
+            var b = pool.submit(() -> resolve(scope, path, second).andReturn().getResponse().getStatus());
+            assertThat(List.of(a.get(15, TimeUnit.SECONDS), b.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 409);
+        }
+        assertThat(cursor(scope)).isEqualTo(3);
+        pull(scope, scope.device().toString(), "2", "1").andExpect(status().isOk())
+                .andExpect(jsonPath("$.changes[0].snapshot.stock").value(3));
+    }
+
+    @Test
+    void automaticallyResolvedConflictRollsBackWithItsAuditIfJournalFails() throws Exception {
+        Scope scope = scope(account());
+        UUID doc = seed(scope, 1);
+        assertApplied(result(push(scope, operation(scope, doc, "UPDATE", 0L, data(2))), 0), 1);
+        setStrategy(scope, "CLIENT_WINS");
+        var mutation = operation(scope, doc, "UPDATE", 0L, data(3));
+        jdbc.execute("alter table change_log add constraint test_conflict_journal check (document_id <> '"
+                + doc + "' or version <> 2)");
+        try {
+            assertError(result(push(scope, mutation), 0), "FAILED", "INTERNAL_ERROR");
+            assertThat(operations.existsById(id(mutation, "operationId"))).isFalse();
+            assertThat(cursor(scope)).isEqualTo(2);
+            assertThat(documents.findById(doc).orElseThrow().getVersion()).isOne();
+        } finally {
+            jdbc.execute("alter table change_log drop constraint test_conflict_journal");
+        }
+        assertApplied(result(push(scope, mutation), 0), 2);
+        assertThat(cursor(scope)).isEqualTo(3);
+    }
+
+    private void setStrategy(Scope scope, String strategy) throws Exception {
+        mvc.perform(patch("/api/v1/projects/" + scope.project() + "/collections/" + scope.collection()
+                + "/conflict-strategy").header("Authorization", "Bearer " + scope.token()).contentType(APPLICATION_JSON)
+                .content(json.createObjectNode().put("strategy", strategy).toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.conflictResolutionStrategy").value(strategy));
+    }
+
+    private String conflictPath(Scope scope) {
+        return "/api/v1/projects/" + scope.project() + "/conflicts";
+    }
+
+    private ResultActions resolve(Scope scope, String path, JsonNode request) throws Exception {
+        return mvc.perform(post(path + "/resolve").header("Authorization", "Bearer " + scope.token())
+                .contentType(APPLICATION_JSON).content(json.writeValueAsBytes(request)));
     }
 
     private List<JsonNode> blockedPair(String gateSql, String query, Callable<JsonNode> firstWork,

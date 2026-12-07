@@ -23,7 +23,8 @@ class SyncOperationProcessorTest {
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final OperationFingerprintService fingerprints = mock(OperationFingerprintService.class);
     private final SyncOperationProcessor processor = new SyncOperationProcessor(documents, recording, transactions,
-            fingerprints, mock(com.datasync.sync.changelog.ChangeLogService.class));
+            fingerprints, mock(com.datasync.sync.changelog.ChangeLogService.class),
+            mock(com.datasync.conflict.ConflictResolutionService.class));
 
     @Test
     void stopsTheBatchOnAStorageConnectionFailure() {

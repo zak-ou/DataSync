@@ -32,7 +32,7 @@ public class IdempotencyService {
         }
         var errorCode = stored.getErrorCode() == null ? null : SyncErrorCode.valueOf(stored.getErrorCode());
         return new PushOperationResult(stored.getId(), PushResultStatus.valueOf(stored.getStatus().name()),
-                stored.getResultVersion(), stored.getCurrentVersion(), errorCode, false, true);
+                stored.getResultVersion(), stored.getCurrentVersion(), errorCode, false, true, stored.getConflictResult());
     }
 
     public PushOperationResult keyReused(PushOperationRequest request) {

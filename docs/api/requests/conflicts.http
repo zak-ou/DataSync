@@ -1,0 +1,103 @@
+@baseUrl = http://localhost:8080
+@email = owner@example.invalid
+@password = replace-with-local-demo-password
+@token = {{login.response.body.$.accessToken}}
+@project = {{createProject.response.body.$.id}}
+@device = {{createDevice.response.body.$.id}}
+@collection = {{createCollection.response.body.$.id}}
+@document = ab000000-0000-4000-8000-000000000001
+@conflict = {{stalePush.response.body.$.results[0].conflictId}}
+
+### Compte de démonstration existant
+# @name login
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email":"{{email}}","password":"{{password}}"}
+
+### Projet neuf
+# @name createProject
+POST {{baseUrl}}/api/v1/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name":"Démo conflits"}
+
+### Appareil
+# @name createDevice
+POST {{baseUrl}}/api/v1/projects/{{project}}/devices
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name":"Scanner","platform":"ANDROID"}
+
+### Collection
+# @name createCollection
+POST {{baseUrl}}/api/v1/projects/{{project}}/collections
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name":"stock"}
+
+### Configurer la stratégie
+PATCH {{baseUrl}}/api/v1/projects/{{project}}/collections/{{collection}}/conflict-strategy
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"strategy":"MANUAL"}
+
+### Créer version zéro
+# Choisir de nouveaux UUID pour répéter le scénario sur un autre projet.
+POST {{baseUrl}}/api/v1/projects/{{project}}/sync/push
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"deviceId":"{{device}}","operations":[{"operationId":"ab100000-0000-4000-8000-000000000001","collectionId":"{{collection}}","documentId":"{{document}}","type":"CREATE","data":{"stock":8}}]}
+
+### Appliquer version un
+POST {{baseUrl}}/api/v1/projects/{{project}}/sync/push
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"deviceId":"{{device}}","operations":[{"operationId":"ab100000-0000-4000-8000-000000000002","collectionId":"{{collection}}","documentId":"{{document}}","type":"UPDATE","baseVersion":0,"data":{"stock":9}}]}
+
+### Créer un conflit en attente
+# @name stalePush
+POST {{baseUrl}}/api/v1/projects/{{project}}/sync/push
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"deviceId":"{{device}}","operations":[{"operationId":"ab100000-0000-4000-8000-000000000003","collectionId":"{{collection}}","documentId":"{{document}}","type":"UPDATE","baseVersion":0,"data":{"stock":7}}]}
+
+### Résumés
+GET {{baseUrl}}/api/v1/projects/{{project}}/conflicts?status=PENDING&size=20
+Authorization: Bearer {{token}}
+
+### Snapshots historiques
+GET {{baseUrl}}/api/v1/projects/{{project}}/conflicts/{{conflict}}
+Authorization: Bearer {{token}}
+
+### Résolution obsolète, HTTP 409
+POST {{baseUrl}}/api/v1/projects/{{project}}/conflicts/{{conflict}}/resolve
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"resolutionId":"ab200000-0000-4000-8000-000000000001","decision":"USE_CUSTOM","expectedServerVersion":0,"resolvedData":{"stock":10}}
+
+### Résolution manuelle. Réexécuter à l’identique pour vérifier le rejeu.
+POST {{baseUrl}}/api/v1/projects/{{project}}/conflicts/{{conflict}}/resolve
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"resolutionId":"ab200000-0000-4000-8000-000000000001","decision":"USE_CUSTOM","expectedServerVersion":1,"resolvedData":{"stock":10}}
+
+### Changements après résolution
+GET {{baseUrl}}/api/v1/projects/{{project}}/sync/pull?deviceId={{device}}&cursor=2
+Authorization: Bearer {{token}}
+
+### Autre branche du scénario. Exécuter avant resolve, sur un conflit en attente.
+POST {{baseUrl}}/api/v1/projects/{{project}}/conflicts/{{conflict}}/dismiss
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"reason":"Conserver la version serveur"}

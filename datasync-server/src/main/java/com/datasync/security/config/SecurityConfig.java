@@ -80,6 +80,12 @@ public class SecurityConfig {
                                     "/api/v1/projects/{projectId}", "/api/v1/projects/{projectId}/sync/pull").authenticated()
                             .requestMatchers(HttpMethod.POST, "/api/v1/projects").authenticated()
                             .requestMatchers(HttpMethod.PATCH, "/api/v1/projects/{projectId}").authenticated()
+                            .requestMatchers(HttpMethod.PATCH,
+                                    "/api/v1/projects/{projectId}/collections/{collectionId}/conflict-strategy").authenticated()
+                            .requestMatchers(HttpMethod.GET, "/api/v1/projects/{projectId}/conflicts",
+                                    "/api/v1/projects/{projectId}/conflicts/{conflictId}").authenticated()
+                            .requestMatchers(HttpMethod.POST, "/api/v1/projects/{projectId}/conflicts/{conflictId}/resolve",
+                                    "/api/v1/projects/{projectId}/conflicts/{conflictId}/dismiss").authenticated()
                             .requestMatchers(HttpMethod.GET, "/api/v1/projects/{projectId}/devices",
                                     "/api/v1/projects/{projectId}/devices/{deviceId}").authenticated()
                             .requestMatchers(HttpMethod.POST, "/api/v1/projects/{projectId}/devices").authenticated()

@@ -1,5 +1,6 @@
 package com.datasync.sync.service;
 
+import com.datasync.conflict.ConflictResolutionService;
 import com.datasync.document.exception.DocumentAlreadyExistsException;
 import com.datasync.document.exception.DocumentDeletedException;
 import com.datasync.document.exception.DocumentNotFoundException;
@@ -36,14 +37,17 @@ public class SyncOperationProcessor {
     private final SyncOperationRecordingService recording;
     private final OperationFingerprintService fingerprints;
     private final ChangeLogService changes;
+    private final ConflictResolutionService conflicts;
     private final TransactionTemplate transaction;
 
     public SyncOperationProcessor(DocumentMutationService documents, SyncOperationRecordingService recording,
-            PlatformTransactionManager transactions, OperationFingerprintService fingerprints, ChangeLogService changes) {
+            PlatformTransactionManager transactions, OperationFingerprintService fingerprints, ChangeLogService changes,
+            ConflictResolutionService conflicts) {
         this.documents = documents;
         this.recording = recording;
         this.fingerprints = fingerprints;
         this.changes = changes;
+        this.conflicts = conflicts;
         transaction = new TransactionTemplate(transactions);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -94,7 +98,19 @@ public class SyncOperationProcessor {
                 if (reserved.replay() != null) {
                     return reserved.replay();
                 }
-                return recording.recordUnapplied(projectId, operation, reserved.operation(), result, readVersion);
+                var outcome = switch (result.errorCode()) {
+                    case DOCUMENT_ALREADY_EXISTS, DOCUMENT_DELETED, VERSION_MISMATCH, CONCURRENT_MODIFICATION ->
+                        conflicts.resolve(reserved.operation(), operation, result);
+                    default -> result;
+                };
+                reserved.operation().storeConflictResult(outcome.conflict());
+                if (outcome.status() == com.datasync.sync.enums.PushResultStatus.APPLIED) {
+                    recording.markApplied(reserved.operation(), outcome.resultVersion());
+                    return outcome;
+                }
+                boolean keepVersion = readVersion && (outcome.errorCode() == SyncErrorCode.VERSION_MISMATCH
+                        || outcome.errorCode() == SyncErrorCode.CONCURRENT_MODIFICATION);
+                return recording.recordUnapplied(projectId, operation, reserved.operation(), outcome, keepVersion);
             });
         } catch (DuplicateOperation duplicate) {
             return replayAfterCollision(projectId, deviceId, operation, fingerprint);

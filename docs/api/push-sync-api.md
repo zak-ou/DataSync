@@ -31,6 +31,7 @@ Renvoyer le même operationId et le même contenu dans le projet, l’appareil e
 
 Une mutation effective valide dans la même transaction le document, son résultat Push et une entrée du journal. DELETE inscrit un tombstone sans contenu. Les replays et les UPDATE qui conservent le même contenu n'avancent pas le curseur. Un échec d'écriture du journal annule la mutation et permet de renvoyer le même UUID. [Journal des mutations](../features/changelog.md).
 
+Un conflit documentaire autorisé peut ajouter `conflictId`, `baseVersion`, `serverVersion` et `resolution`. Les versions de base supérieures à la version serveur produisent `INVALID_BASE_VERSION`. Une base historique indisponible pour la fusion produit `BASE_SNAPSHOT_UNAVAILABLE`. [API des conflits](conflicts-api.md).
 
 | Code | Signification |
 |---|---|
