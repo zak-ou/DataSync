@@ -1,0 +1,313 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": false,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Push operations by outcome",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "datasync-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "datasync-prometheus"
+          },
+          "expr": "sum by (outcome) (rate(datasync_sync_push_operations_total[5m]))",
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 5
+      }
+    },
+    {
+      "id": 2,
+      "title": "Replay ratio",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "datasync-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "datasync-prometheus"
+          },
+          "expr": "sum(rate(datasync_idempotency_replays_total[5m])) / clamp_min(sum(rate(datasync_sync_push_operations_total[5m])), 0.001)",
+          "legendFormat": "replays/operation"
+        }
+      ],
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "max": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "Push duration p50 / p95 / p99",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "datasync-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "datasync-prometheus"
+          },
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(datasync_sync_push_duration_seconds_bucket[5m])))",
+          "legendFormat": "p50"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 8,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "Pull events / s",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "datasync-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "datasync-prometheus"
+          },
+          "expr": "sum(rate(datasync_sync_pull_events_total[5m]))",
+          "legendFormat": "events/s"
+        }
+      ],
+      "gridPos": {
+        "x": 8,
+        "y": 5,
+        "w": 4,
+        "h": 5
+      }
+    },
+    {
+      "id": 5,
+      "title": "Push batch size",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "datasync-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "datasync-prometheus"
+          },
+          "expr": "sum(rate(datasync_sync_push_batch_size_sum[5m])) / clamp_min(sum(rate(datasync_sync_push_batch_size_count[5m])), 0.001)",
+          "legendFormat": "operations/batch"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 4,
+        "h": 5
+      }
+    },
+    {
+      "id": 6,
+      "title": "Pull page size",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "datasync-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "datasync-prometheus"
+          },
+          "expr": "sum(rate(datasync_sync_pull_batch_size_sum[5m])) / clamp_min(sum(rate(datasync_sync_pull_batch_size_count[5m])), 0.001)",
+          "legendFormat": "events/page"
+        }
+      ],
+      "gridPos": {
+        "x": 4,
+        "y": 10,
+        "w": 4,
+        "h": 5
+      }
+    },
+    {
+      "id": 7,
+      "title": "ChangeLog events / s",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "datasync-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "datasync-prometheus"
+          },
+          "expr": "sum(rate(datasync_changelog_events_total[5m]))",
+          "legendFormat": "events/s"
+        }
+      ],
+      "gridPos": {
+        "x": 8,
+        "y": 10,
+        "w": 4,
+        "h": 5
+      }
+    },
+    {
+      "id": 8,
+      "title": "Cursor allocation p95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "datasync-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "datasync-prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(datasync_changelog_cursor_allocation_duration_seconds_bucket[5m])))",
+          "legendFormat": "p95"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 6,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "title": "Operation processing p95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "datasync-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "datasync-prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(datasync_sync_operation_process_seconds_bucket[5m])))",
+          "legendFormat": "p95"
+        }
+      ],
+      "gridPos": {
+        "x": 6,
+        "y": 15,
+        "w": 6,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "title": "Empty Pull responses / s",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "datasync-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "datasync-prometheus"
+          },
+          "expr": "sum(rate(datasync_sync_pull_empty_responses_total[5m]))",
+          "legendFormat": "empty/s"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 6,
+        "h": 5
+      }
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": [
+    "datasync"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "DataSync — Synchronization",
+  "uid": "datasync-synchronization",
+  "version": 1
+}

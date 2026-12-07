@@ -1,0 +1,184 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": false,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Authentication attempts / s",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "datasync-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "datasync-prometheus"
+          },
+          "expr": "sum by (principal_type, outcome) (rate(datasync_security_authentication_attempts_total[5m]))",
+          "legendFormat": "{{principal_type}} {{outcome}}"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 5
+      }
+    },
+    {
+      "id": 2,
+      "title": "Authorization denials / s",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "datasync-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "datasync-prometheus"
+          },
+          "expr": "sum(rate(datasync_security_authorization_denied_total[5m]))",
+          "legendFormat": "denied/s"
+        }
+      ],
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      }
+    },
+    {
+      "id": 3,
+      "title": "Rate-limit rejections / s",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "datasync-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "datasync-prometheus"
+          },
+          "expr": "sum(rate(datasync_security_rate_limit_rejections_total[5m]))",
+          "legendFormat": "rejected/s"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "id": 4,
+      "title": "Credential revocations / s",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "datasync-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "datasync-prometheus"
+          },
+          "expr": "sum by (type) (rate(datasync_security_credentials_revoked_total[5m]))",
+          "legendFormat": "{{type}}"
+        }
+      ],
+      "gridPos": {
+        "x": 6,
+        "y": 5,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "id": 5,
+      "title": "HTTP 401 responses / s",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "datasync-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "datasync-prometheus"
+          },
+          "expr": "sum(rate(http_server_requests_seconds_count{status=\"401\"}[5m]))",
+          "legendFormat": "401/s"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 6,
+        "h": 5
+      }
+    },
+    {
+      "id": 6,
+      "title": "HTTP 403 responses / s",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "datasync-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "datasync-prometheus"
+          },
+          "expr": "sum(rate(http_server_requests_seconds_count{status=\"403\"}[5m]))",
+          "legendFormat": "403/s"
+        }
+      ],
+      "gridPos": {
+        "x": 6,
+        "y": 10,
+        "w": 6,
+        "h": 5
+      }
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": [
+    "datasync"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "DataSync — Security",
+  "uid": "datasync-security",
+  "version": 1
+}
