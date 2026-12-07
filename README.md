@@ -6,7 +6,7 @@ DataSync est une plateforme Offline First destinée aux applications qui doivent
 Application → SDK Flutter → SQLite + Outbox → moteur de synchronisation → API REST → serveur → PostgreSQL
 ```
 
-Flyway installe les sept tables au démarrage et Hibernate valide leur mapping. Les [instructions de validation](docs/database/schema-validation.md) couvrent les tests Java et SQL. Voir aussi la [roadmap](docs/roadmap.md) et le [contexte produit](docs/project-context.md).
+Flyway installe le schéma au démarrage et Hibernate valide son mapping. Les [instructions de validation](docs/database/schema-validation.md) couvrent les tests Java et SQL. Voir aussi la [roadmap](docs/roadmap.md) et le [contexte produit](docs/project-context.md).
 
 ## Organisation
 
@@ -67,11 +67,11 @@ Avec le profil dev, l’interface est accessible à `/swagger-ui/index.html`. Le
 
 Après authentification, créer, lister, consulter et modifier ses projets via `/api/v1/projects`. Le [contrat des projets](docs/api/projects-api.md) décrit la pagination, PATCH et les exemples HTTP.
 
-Les propriétaires peuvent inscrire, lister, consulter et renommer les appareils de leurs projets. Voir le [contrat des appareils](docs/api/devices-api.md).
+Les membres disposant des permissions d’appareils peuvent inscrire, lister, consulter et renommer les appareils de leurs projets. Voir le [contrat des appareils](docs/api/devices-api.md).
 
-Les propriétaires peuvent créer et consulter les collections de leurs projets. Voir le [contrat des collections](docs/api/collections-api.md).
+Les permissions de collection autorisent la création et la consultation des collections du projet. Voir le [contrat des collections](docs/api/collections-api.md).
 
-Les propriétaires peuvent consulter les documents actifs dans leurs collections. Le [contrat des documents](docs/api/documents-api.md) décrit les lectures et la préparation d’un jeu local.
+La permission de lecture de documents donne accès aux documents actifs dans les collections autorisées. Le [contrat des documents](docs/api/documents-api.md) décrit les lectures et la préparation d’un jeu local.
 
 Le moteur Push traite les opérations de documents par lot. Le [contrat Push](docs/api/push-sync-api.md) décrit les limites et la préparation d’un essai local.
 
@@ -80,3 +80,9 @@ Le moteur Push traite les opérations de documents par lot. Le [contrat Push](do
 Dans un second terminal, exécuter `curl http://localhost:8080/actuator/health` (adapter le port si nécessaire). La réponse attendue est `{"status":"UP"}`. Le test de contexte interroge PostgreSQL via JDBC et vérifie l’absence de migrations Flyway en attente. Flyway peut créer sa table technique d’historique dès le premier démarrage. Hibernate valide le schéma.
 
 Le JAR exécutable est produit dans `datasync-server/target/`. Arrêter le serveur avec Ctrl+C et PostgreSQL avec `docker compose stop` depuis la racine. Le volume conserve les données.
+
+## Organisations et identités applicatives
+
+Les [API des organisations](docs/api/organizations-api.md), des [clés API](docs/api/api-keys-api.md) et des [credentials appareil](docs/api/device-credentials-api.md) décrivent les permissions et les exemples HTTP. Le profil prod exige HTTPS. La limite locale des opérations sensibles se règle avec SECURITY_RATE_LIMIT_PER_MINUTE et la durée maximale des credentials avec SECURITY_CREDENTIAL_MAX_VALIDITY_DAYS.
+
+Utiliser le profil dev pour Swagger. L’acceptation des invitations reste désactivée en attendant la vérification des adresses e-mail. Les projets existants sont rattachés à un espace personnel lors de la [migration V11](docs/database/tenant-migration.md).
