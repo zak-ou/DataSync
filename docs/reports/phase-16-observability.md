@@ -37,16 +37,22 @@ Compose ajoute un service d’initialisation du secret, Prometheus, Alertmanager
 
 | Vérification | Résultat |
 |---|---|
-| `mvnw.cmd -B -ntp clean verify` | __TESTS__ |
-| Tests ciblés observabilité | __OBS_TESTS__ |
+| `mvnw.cmd -B -ntp clean verify` | `BUILD SUCCESS` en 6 min 43 s, 185 tests, 0 échec |
+| Tests ciblés observabilité | 26 tests : intégration 5, filtres 6, métriques 15 |
 | `docker compose config --quiet` | Configuration Compose valide |
 | `promtool check config` | Configuration Prometheus valide, 9 règles |
-| `amtool check-config` | Configuration Alertmanager valide |
+| `amtool check-config` | Configuration Alertmanager valide, 1 récepteur |
 | Dashboards JSON | Six fichiers parsés sans erreur |
-| Prometheus | Cible `datasync-server` `UP`, scrape authentifié |
-| Grafana | Source Prometheus et six tableaux de bord provisionnés |
+| Endpoints de santé | `health`, `liveness` et `readiness` répondent 200 |
+| Autorisation du scrape | 401 sans jeton, avec un jeton erroné et avec un JWT de tenant ; 200 avec le jeton d’infrastructure |
+| Charge utile | 180 familles de métriques, aucun jeton, secret JWT, URL JDBC ni UUID dans le scrape |
+| Corrélation | `X-Request-ID` renvoyé tel quel et présent dans la ligne de Push (`requestId`, `traceId`, `spanId`) |
+| Journaux prod | Une ligne JSON par événement ; 10 clés dont `service`, `requestId`, `traceId` et `spanId` |
+| Prometheus | Cible `datasync-server` `UP`, scrape authentifié toutes les 15 s |
+| Grafana | Source `datasync-prometheus` et six tableaux de bord provisionnés |
+| Requêtes Grafana | 46 requêtes de panneaux exécutées, 46 réponses non vides |
 | Jaeger | Traces reçues pour le service `datasync-server` |
-| Fuite de secrets | Aucun jeton, secret JWT, URL JDBC ni UUID dans le scrape |
+| Idempotence | Un rejeu incrémente `datasync_idempotency_replays_total` sans toucher `datasync_changelog_events_total` |
 
 ## Limites
 

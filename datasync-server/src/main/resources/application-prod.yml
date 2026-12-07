@@ -2,13 +2,14 @@ logging:
   structured:
     format:
       console: logstash
-    logstash:
+    json:
       add:
         service: datasync-server
-      mdc:
-        requestId: requestId
-        traceId: traceId
-        spanId: spanId
+      # MDC values (requestId, traceId, spanId) are rendered inline by the
+      # Logstash encoder instead of becoming separate JSON fields.
+      context:
+        include: true
+        prefix: ""
 
 management:
   tracing:

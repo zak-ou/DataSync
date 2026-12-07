@@ -31,21 +31,25 @@ logging:
   structured:
     format:
       console: logstash
-    logstash:
+    json:
       add:
         service: datasync-server
-      mdc:
-        requestId: requestId
-        traceId: traceId
-        spanId: spanId
+      context:
+        include: true
+        prefix: ""
 ```
 
-La sortie est un objet JSON par ligne, adapté à un collecteur Loki, Elasticsearch, OpenSearch ou un pilote cloud. Les champs incluent l’horodatage, le niveau, le logger, le message, `requestId`, `traceId`, `spanId` et le service.
+La sortie est un objet JSON par ligne, adapté à un collecteur Loki, Elasticsearch, OpenSearch ou un pilote cloud. Les champs fixes sont `@timestamp`, `@version`, `message`, `logger_name`, `thread_name`, `level`, `level_value` et `service`. Le nom `logstash` désigne le format Logstash, et non l’encodeur `logstash-logback-encoder` de la communauté.
 
-Un `Start-Process` qui redirige la sortie vers un fichier capture un descripteur non interactif. Spring Boot y conserve alors son encodeur JSON mais sérialise les placeholders en dur, sans les valeurs du MDC. Pour consulter les journaux corrélés en développement, lancer l’application dans un terminal (console interactive) :
-```sh
-java -jar target/datasync-server-0.1.0-SNAPSHOT.jar --spring.profiles.active=prod
+L’encodeur intégré écrit les valeurs du MDC dans le message au lieu de créer des champs distincts. Une ligne de Push ressemble donc à :
+
+```text
+... "message":"[requestId=prod-json-check-0001] [traceId=9154...] [spanId=2f1b...] event=sync.push.completed operations=1 applied=1 conflicts=0 rejected=0 failed=0 replayed=0 elapsedMs=470"
 ```
+
+Le pattern console de `application.yml` réutilise les mêmes clés `requestId`, `traceId` et `spanId`, ce qui permet à un collecteur d’extraire la corrélation par expression régulière ou en parsant le message. `logging.structured.gelf.add` n’existe pas : un ajustement de champ passe par `logging.structured.json.add`.
+
+Pour vérifier le profil prod en local, se souvenir que `requiresChannel(...requiresSecure())` impose HTTPS : un certificat de développement et `SERVER_SSL_ENABLED=true` sont nécessaires, sinon chaque appel API répond par une redirection.
 
 ## Données interdites
 
